@@ -110,6 +110,36 @@ class InventoryServiceApplicationTests {
     }
 
     @Test
+    void shouldIgnoreRedeliveryWithDifferentPayload() {
+        inventoryService.reserveOrder(request(33L, item("P1", 2)));
+        inventoryService.reserveOrder(request(33L, item("P1", 9), item("P2", 1)));
+
+        assertThat(stock("P1")).isEqualTo(8);
+        assertThat(stock("P2")).isEqualTo(5);
+        assertThat(count("SELECT count(*) FROM registro_ordenes WHERE order_id = ?", 33L)).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM processed_order WHERE order_id = ?", 33L)).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRetryAfterFailedReservation() {
+        assertThatThrownBy(() -> inventoryService.reserveOrder(request(34L, item("P2", 99))))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Stock insuficiente")
+                .satisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode())
+                        .isEqualTo(HttpStatus.CONFLICT));
+
+        assertThat(stock("P2")).isEqualTo(5);
+        assertThat(count("SELECT count(*) FROM processed_order WHERE order_id = ?", 34L)).isZero();
+        assertThat(count("SELECT count(*) FROM registro_ordenes WHERE order_id = ?", 34L)).isZero();
+
+        inventoryService.reserveOrder(request(34L, item("P2", 3)));
+
+        assertThat(stock("P2")).isEqualTo(2);
+        assertThat(count("SELECT count(*) FROM processed_order WHERE order_id = ?", 34L)).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM registro_ordenes WHERE order_id = ?", 34L)).isEqualTo(1);
+    }
+
+    @Test
     void shouldRollbackEverythingWhenStockInsufficient() {
         assertThatThrownBy(() -> inventoryService.reserveOrder(request(3L, item("P1", 2), item("P2", 99))))
                 .isInstanceOf(ResponseStatusException.class)
@@ -119,6 +149,37 @@ class InventoryServiceApplicationTests {
         assertThat(stock("P2")).isEqualTo(5);
         assertThat(count("SELECT count(*) FROM registro_ordenes WHERE order_id = ?", 3L)).isZero();
         assertThat(count("SELECT count(*) FROM processed_order WHERE order_id = ?", 3L)).isZero();
+    }
+
+    @Test
+    void shouldRollbackWhenSkuDoesNotExist() {
+        assertThatThrownBy(() -> inventoryService.reserveOrder(request(30L, item("P1", 2), item("PX", 1))))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode())
+                        .isEqualTo(HttpStatus.NOT_FOUND));
+
+        assertThat(stock("P1")).isEqualTo(10);
+        assertThat(count("SELECT count(*) FROM registro_ordenes WHERE order_id = ?", 30L)).isZero();
+        assertThat(count("SELECT count(*) FROM processed_order WHERE order_id = ?", 30L)).isZero();
+    }
+
+    @Test
+    void shouldReserveExactStockAndRejectNext() {
+        inventoryService.reserveOrder(request(31L, item("P1", 10)));
+
+        assertThat(stock("P1")).isZero();
+        assertThat(count("SELECT count(*) FROM registro_ordenes WHERE order_id = ?", 31L)).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM processed_order WHERE order_id = ?", 31L)).isEqualTo(1);
+
+        assertThatThrownBy(() -> inventoryService.reserveOrder(request(32L, item("P1", 1))))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Stock insuficiente")
+                .satisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode())
+                        .isEqualTo(HttpStatus.CONFLICT));
+
+        assertThat(stock("P1")).isZero();
+        assertThat(count("SELECT count(*) FROM registro_ordenes WHERE order_id = ?", 32L)).isZero();
+        assertThat(count("SELECT count(*) FROM processed_order WHERE order_id = ?", 32L)).isZero();
     }
 
     @Test
@@ -155,6 +216,32 @@ class InventoryServiceApplicationTests {
             assertThat(stock("P1")).isEqualTo(4);
             assertThat(count("SELECT count(*) FROM registro_ordenes")).isEqualTo(1);
             assertThat(count("SELECT count(*) FROM processed_order")).isEqualTo(1);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void shouldNotDeadlockWhenOrdersLockSameSkusInDifferentOrder() throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            Future<Throwable> first = executor.submit(() -> reserveAndCapture(
+                    request(40L, item("P2", 2), item("P1", 1)), ready, start));
+            Future<Throwable> second = executor.submit(() -> reserveAndCapture(
+                    request(41L, item("P1", 2), item("P2", 1)), ready, start));
+
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+
+            assertThat(first.get(10, TimeUnit.SECONDS)).isNull();
+            assertThat(second.get(10, TimeUnit.SECONDS)).isNull();
+
+            assertThat(stock("P1")).isEqualTo(7);
+            assertThat(stock("P2")).isEqualTo(2);
+            assertThat(count("SELECT count(*) FROM registro_ordenes")).isEqualTo(4);
+            assertThat(count("SELECT count(*) FROM processed_order")).isEqualTo(2);
         } finally {
             executor.shutdownNow();
         }
@@ -217,6 +304,18 @@ class InventoryServiceApplicationTests {
                 arguments("cantidad cero", new ReserveOrderRequest(8L, List.of(item("P1", 0)))),
                 arguments("cantidad negativa", new ReserveOrderRequest(9L, List.of(item("P1", -1))))
         );
+    }
+
+    private Throwable reserveAndCapture(ReserveOrderRequest request, CountDownLatch ready, CountDownLatch start)
+            throws InterruptedException {
+        ready.countDown();
+        start.await();
+        try {
+            inventoryService.reserveOrder(request);
+            return null;
+        } catch (Throwable error) {
+            return error;
+        }
     }
 
     private HttpStatus reserveConcurrently(Long orderId, CountDownLatch ready, CountDownLatch start)
