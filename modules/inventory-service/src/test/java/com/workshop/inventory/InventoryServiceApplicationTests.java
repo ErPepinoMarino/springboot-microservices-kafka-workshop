@@ -222,6 +222,33 @@ class InventoryServiceApplicationTests {
     }
 
     @Test
+    void shouldProcessConcurrentDeliveriesOfSameOrderOnce() throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            Future<Throwable> first = executor.submit(() -> reserveAndCapture(
+                    request(42L, item("P1", 2)), ready, start));
+            Future<Throwable> second = executor.submit(() -> reserveAndCapture(
+                    request(42L, item("P1", 2)), ready, start));
+
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+
+            Throwable firstError = first.get(10, TimeUnit.SECONDS);
+            Throwable secondError = second.get(10, TimeUnit.SECONDS);
+
+            assertThat(firstError).isNull();
+            assertThat(secondError).isNull();
+            assertThat(stock("P1")).isEqualTo(8);
+            assertThat(count("SELECT count(*) FROM registro_ordenes WHERE order_id = ?", 42L)).isEqualTo(1);
+            assertThat(count("SELECT count(*) FROM processed_order WHERE order_id = ?", 42L)).isEqualTo(1);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     void shouldNotDeadlockWhenOrdersLockSameSkusInDifferentOrder() throws Exception {
         ExecutorService executor = Executors.newFixedThreadPool(2);
         CountDownLatch ready = new CountDownLatch(2);

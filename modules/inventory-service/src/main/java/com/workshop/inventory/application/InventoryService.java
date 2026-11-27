@@ -1,6 +1,5 @@
 package com.workshop.inventory.application;
 
-import com.workshop.inventory.domain.ProcessedOrder;
 import com.workshop.inventory.domain.ProcessedOrderRepository;
 import com.workshop.inventory.domain.Stock;
 import com.workshop.inventory.domain.StockMovement;
@@ -64,12 +63,10 @@ public class InventoryService {
                     "Productos repetidos en el pedido: " + String.join(", ", duplicates));
         }
 
-        if (processedOrderRepository.existsById(orderId)) {
+        if (processedOrderRepository.insertIfAbsent(orderId) == 0) {
             log.info("Pedido {} ya procesado; se ignora la reentrega", orderId);
             return;
         }
-
-        processedOrderRepository.saveAndFlush(new ProcessedOrder(orderId, Instant.now()));
 
         // Orden fijo de SKUs para evitar deadlocks entre pedidos multilínea.
         List<ReserveOrderRequest.ReserveOrderItemRequest> lines = request.lines().stream()
