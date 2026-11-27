@@ -7,7 +7,11 @@ import com.workshop.inventory.domain.StockMovement;
 import com.workshop.inventory.domain.StockMovementRepository;
 import com.workshop.inventory.domain.StockRepository;
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -67,20 +71,35 @@ public class InventoryService {
 
         processedOrderRepository.saveAndFlush(new ProcessedOrder(orderId, Instant.now()));
 
-        for (ReserveOrderRequest.ReserveOrderItemRequest line : request.lines()) {
-            Stock stock = stockRepository.findById(line.productId())
+        // Orden fijo de SKUs para evitar deadlocks entre pedidos multilínea.
+        List<ReserveOrderRequest.ReserveOrderItemRequest> lines = request.lines().stream()
+                .sorted(Comparator.comparing(ReserveOrderRequest.ReserveOrderItemRequest::productId))
+                .toList();
+
+        Map<String, Stock> lockedStocks = new HashMap<>();
+        for (ReserveOrderRequest.ReserveOrderItemRequest line : lines) {
+            Stock stock = stockRepository.findByIdForUpdate(line.productId())
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                             "SKU sin stock: " + line.productId()));
+            lockedStocks.put(line.productId(), stock);
+        }
+
+        for (ReserveOrderRequest.ReserveOrderItemRequest line : lines) {
+            Stock stock = lockedStocks.get(line.productId());
             if (stock.getAvailableQuantity() < line.quantity()) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "Stock insuficiente para " + line.productId() + " en el pedido: " + orderId);
             }
+        }
+
+        for (ReserveOrderRequest.ReserveOrderItemRequest line : lines) {
+            Stock stock = lockedStocks.get(line.productId());
             stock.setAvailableQuantity(stock.getAvailableQuantity() - line.quantity());
             stockRepository.save(stock);
             stockMovementRepository.save(new StockMovement(line.productId(), orderId, "salida",
                     line.quantity(), Instant.now()));
         }
 
-        log.info("Stock reservado para el pedido {}: {} líneas", orderId, request.lines().size());
+        log.info("Stock reservado para el pedido {}: {} líneas", orderId, lines.size());
     }
 }

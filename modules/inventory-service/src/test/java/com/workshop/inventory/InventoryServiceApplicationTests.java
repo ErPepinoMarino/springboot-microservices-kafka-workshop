@@ -2,8 +2,17 @@ package com.workshop.inventory;
 
 import com.workshop.inventory.application.InventoryService;
 import com.workshop.inventory.application.ReserveOrderRequest;
+import java.sql.Connection;
+import java.sql.Statement;
+import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,6 +39,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 class InventoryServiceApplicationTests {
 
     @Container
+    @SuppressWarnings("resource") // Para que no de por culo con el warning de que no se cierra el contenedor
     static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17")
             .withDatabaseName("workshop_inventory")
             .withUsername("workshop")
@@ -44,6 +54,9 @@ class InventoryServiceApplicationTests {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private DataSource dataSource;
 
     @Autowired
     private InventoryService inventoryService;
@@ -122,6 +135,66 @@ class InventoryServiceApplicationTests {
         assertThat(count("SELECT count(*) FROM processed_order WHERE order_id = ?", 4L)).isZero();
     }
 
+    @Test
+    void shouldSerializeConcurrentReservationsForSameSku() throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            Future<HttpStatus> first = executor.submit(() -> reserveConcurrently(10L, ready, start));
+            Future<HttpStatus> second = executor.submit(() -> reserveConcurrently(11L, ready, start));
+
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+
+            List<HttpStatus> outcomes = Arrays.asList(
+                    first.get(10, TimeUnit.SECONDS),
+                    second.get(10, TimeUnit.SECONDS));
+
+            assertThat(outcomes).hasSize(2).containsNull().contains(HttpStatus.CONFLICT);
+            assertThat(stock("P1")).isEqualTo(4);
+            assertThat(count("SELECT count(*) FROM registro_ordenes")).isEqualTo(1);
+            assertThat(count("SELECT count(*) FROM processed_order")).isEqualTo(1);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void shouldTimeoutWhenStockRowIsLocked() throws Exception {
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try (Connection lockConnection = dataSource.getConnection()) {
+            lockConnection.setAutoCommit(false);
+            try {
+                try (Statement statement = lockConnection.createStatement()) {
+                    statement.execute(
+                            "SELECT product_id FROM stock_disponible WHERE product_id = 'P1' FOR UPDATE");
+                }
+
+                Future<Throwable> result = executor.submit(() -> {
+                    try {
+                        inventoryService.reserveOrder(request(20L, item("P1", 1)));
+                        return null;
+                    } catch (Throwable error) {
+                        return error;
+                    }
+                });
+
+                Throwable error = result.get(10, TimeUnit.SECONDS);
+
+                assertThat(error).isNotNull();
+                assertThat(rootMessage(error)).containsIgnoringCase("lock timeout");
+                assertThat(stock("P1")).isEqualTo(10);
+                assertThat(count("SELECT count(*) FROM processed_order WHERE order_id = ?", 20L)).isZero();
+                assertThat(count("SELECT count(*) FROM registro_ordenes WHERE order_id = ?", 20L)).isZero();
+            } finally {
+                lockConnection.rollback();
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("invalidRequests")
     void shouldRejectInvalidRequest(String caseName, ReserveOrderRequest request) {
@@ -146,8 +219,27 @@ class InventoryServiceApplicationTests {
         );
     }
 
-    private static ReserveOrderRequest request(Long orderId,
-                                               ReserveOrderRequest.ReserveOrderItemRequest... lines) {
+    private HttpStatus reserveConcurrently(Long orderId, CountDownLatch ready, CountDownLatch start)
+            throws InterruptedException {
+        ready.countDown();
+        start.await();
+        try {
+            inventoryService.reserveOrder(request(orderId, item("P1", 6)));
+            return null;
+        } catch (ResponseStatusException error) {
+            return HttpStatus.valueOf(error.getStatusCode().value());
+        }
+    }
+
+    private static String rootMessage(Throwable error) {
+        Throwable current = error;
+        while (current.getCause() != null) {
+            current = current.getCause();
+        }
+        return current.getMessage();
+    }
+
+    private static ReserveOrderRequest request(Long orderId, ReserveOrderRequest.ReserveOrderItemRequest... lines) {
         return new ReserveOrderRequest(orderId, List.of(lines));
     }
 
