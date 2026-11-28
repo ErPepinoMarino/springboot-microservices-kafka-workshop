@@ -70,7 +70,7 @@ public class InventoryService {
 
         // Orden fijo de SKUs para evitar deadlocks entre pedidos multilínea.
         List<ReserveOrderRequest.ReserveOrderItemRequest> lines = request.lines().stream()
-                .sorted(Comparator.comparing(ReserveOrderRequest.ReserveOrderItemRequest::productId))
+                .sorted(Comparator.comparing(line -> line.productId()))
                 .toList();
 
         Map<String, Stock> lockedStocks = new HashMap<>();

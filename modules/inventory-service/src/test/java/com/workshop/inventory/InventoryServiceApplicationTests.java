@@ -39,7 +39,6 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 class InventoryServiceApplicationTests {
 
     @Container
-    @SuppressWarnings("resource") // Para que no de por culo con el warning de que no se cierra el contenedor
     static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17")
             .withDatabaseName("workshop_inventory")
             .withUsername("workshop")
