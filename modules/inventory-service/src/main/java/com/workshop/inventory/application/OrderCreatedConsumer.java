@@ -1,6 +1,5 @@
 package com.workshop.inventory.application;
 
-import com.workshop.inventory.application.InventoryService;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Service;
 
