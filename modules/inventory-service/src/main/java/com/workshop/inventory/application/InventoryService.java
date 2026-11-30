@@ -14,6 +14,8 @@ import java.util.Map;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,13 +29,88 @@ public class InventoryService {
     private final StockRepository stockRepository;
     private final StockMovementRepository stockMovementRepository;
     private final ProcessedOrderRepository processedOrderRepository;
+    private final int maxStockQuantity;
 
     public InventoryService(StockRepository stockRepository,
                             StockMovementRepository stockMovementRepository,
-                            ProcessedOrderRepository processedOrderRepository) {
+                            ProcessedOrderRepository processedOrderRepository,
+                            @Value("${inventory.stock.max-quantity}") int maxStockQuantity) {
         this.stockRepository = stockRepository;
         this.stockMovementRepository = stockMovementRepository;
         this.processedOrderRepository = processedOrderRepository;
+        this.maxStockQuantity = maxStockQuantity;
+    }
+
+    @Transactional
+    public Stock createStock(String productId, int initialQuantity) {
+        if (productId == null || productId.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "SKU vacío");
+        }
+        if (initialQuantity <= 0 || initialQuantity > maxStockQuantity) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "El stock inicial debe estar entre 1 y " + maxStockQuantity);
+        }
+        if (stockRepository.existsById(productId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "SKU ya existe: " + productId);
+        }
+
+        Stock stock = new Stock(productId, initialQuantity);
+        try {
+            stockRepository.saveAndFlush(stock);
+        } catch (DataIntegrityViolationException error) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "SKU ya existe: " + productId, error);
+        }
+
+        if (initialQuantity > 0) {
+            stockMovementRepository.save(new StockMovement(productId, null, "entrada",
+                    initialQuantity, Instant.now()));
+        }
+        log.info("SKU {} creado con stock inicial {}", productId, initialQuantity);
+        return stock;
+    }
+
+    @Transactional(readOnly = true)
+    public List<Stock> listStock() {
+        return stockRepository.findAll();
+    }
+
+    @Transactional
+    public Stock applyStockMovement(String productId, String movementType, int quantity) {
+        if (productId == null || productId.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "SKU vacío");
+        }
+        if (!"entrada".equals(movementType) && !"salida".equals(movementType)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Tipo de movimiento inválido: " + movementType);
+        }
+        if (quantity <= 0 || quantity > maxStockQuantity) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La cantidad del movimiento debe estar entre 1 y " + maxStockQuantity);
+        }
+
+        Stock stock = stockRepository.findByIdForUpdate(productId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "SKU sin stock: " + productId));
+
+        int availableQuantity = stock.getAvailableQuantity();
+        if ("salida".equals(movementType)) {
+            if (availableQuantity < quantity) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Stock insuficiente para " + productId);
+            }
+            stock.setAvailableQuantity(availableQuantity - quantity);
+        } else {
+            if (quantity > maxStockQuantity - availableQuantity) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "El movimiento excede el stock máximo de " + maxStockQuantity + " para " + productId);
+            }
+            stock.setAvailableQuantity(availableQuantity + quantity);
+        }
+
+        stockRepository.save(stock);
+        stockMovementRepository.save(new StockMovement(productId, null, movementType, quantity, Instant.now()));
+        log.info("Movimiento {} aplicado para {}: {} unidades", movementType, productId, quantity);
+        return stock;
     }
 
     @Transactional

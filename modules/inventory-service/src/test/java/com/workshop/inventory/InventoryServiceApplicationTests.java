@@ -2,6 +2,7 @@ package com.workshop.inventory;
 
 import com.workshop.inventory.application.InventoryService;
 import com.workshop.inventory.application.ReserveOrderRequest;
+import com.workshop.inventory.domain.Stock;
 import java.sql.Connection;
 import java.sql.Statement;
 import java.util.Arrays;
@@ -20,6 +21,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -60,6 +62,9 @@ class InventoryServiceApplicationTests {
     @Autowired
     private InventoryService inventoryService;
 
+    @Value("${inventory.stock.max-quantity}")
+    private int maxStockQuantity;
+
     @BeforeEach
     void seedStock() {
         jdbcTemplate.update("INSERT INTO stock_disponible (product_id, available_quantity) VALUES (?, ?)",
@@ -94,6 +99,137 @@ class InventoryServiceApplicationTests {
         assertThat(stock("P2")).isEqualTo(2);
         assertThat(count("SELECT count(*) FROM registro_ordenes WHERE order_id = ?", 1L)).isEqualTo(2);
         assertThat(count("SELECT count(*) FROM processed_order WHERE order_id = ?", 1L)).isEqualTo(1);
+    }
+
+    @Test
+    void shouldApplyStockEntryAndPersistMovement() {
+        inventoryService.applyStockMovement("P1", "entrada", 3);
+
+        assertThat(stock("P1")).isEqualTo(13);
+        assertThat(count("SELECT count(*) FROM registro_ordenes " +
+                "WHERE product_id = ? AND order_id IS NULL AND tipo_de_movimiento = ? AND quantity = ?",
+                "P1", "entrada", 3)).isEqualTo(1);
+    }
+
+    @Test
+    void shouldApplyStockExitAndPersistMovement() {
+        inventoryService.applyStockMovement("P1", "salida", 4);
+
+        assertThat(stock("P1")).isEqualTo(6);
+        assertThat(count("SELECT count(*) FROM registro_ordenes " +
+                "WHERE product_id = ? AND order_id IS NULL AND tipo_de_movimiento = ? AND quantity = ?",
+                "P1", "salida", 4)).isEqualTo(1);
+    }
+
+    @Test
+    void shouldAllowStockExitToZero() {
+        inventoryService.applyStockMovement("P1", "salida", 10);
+
+        assertThat(stock("P1")).isZero();
+        assertThat(count("SELECT count(*) FROM registro_ordenes " +
+                "WHERE product_id = ? AND order_id IS NULL AND tipo_de_movimiento = ? AND quantity = ?",
+                "P1", "salida", 10)).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRejectStockExitWhenQuantityExceedsAvailable() {
+        assertThatThrownBy(() -> inventoryService.applyStockMovement("P1", "salida", 11))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Stock insuficiente")
+                .satisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode())
+                        .isEqualTo(HttpStatus.CONFLICT));
+
+        assertThat(stock("P1")).isEqualTo(10);
+        assertThat(count("SELECT count(*) FROM registro_ordenes WHERE product_id = ?", "P1")).isZero();
+    }
+
+    @Test
+    void shouldRejectInvalidStockMovementWithoutChanges() {
+        assertThatThrownBy(() -> inventoryService.applyStockMovement("P1", "entrada", 0))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode())
+                        .isEqualTo(HttpStatus.BAD_REQUEST));
+
+        assertThatThrownBy(() -> inventoryService.applyStockMovement("P1", "entrada", maxStockQuantity + 1))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode())
+                        .isEqualTo(HttpStatus.BAD_REQUEST));
+
+        assertThatThrownBy(() -> inventoryService.applyStockMovement("P1", "ajuste", 1))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode())
+                        .isEqualTo(HttpStatus.BAD_REQUEST));
+
+        assertThat(stock("P1")).isEqualTo(10);
+        assertThat(count("SELECT count(*) FROM registro_ordenes WHERE product_id = ?", "P1")).isZero();
+    }
+
+    @Test
+    void shouldCreateStockAndRecordInitialEntry() {
+        inventoryService.createStock("P3", maxStockQuantity);
+
+        assertThat(stock("P3")).isEqualTo(maxStockQuantity);
+        assertThat(count("SELECT count(*) FROM registro_ordenes " +
+                "WHERE product_id = ? AND order_id IS NULL AND tipo_de_movimiento = ? AND quantity = ?",
+                "P3", "entrada", maxStockQuantity)).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRejectZeroInitialStock() {
+        assertThatThrownBy(() -> inventoryService.createStock("P4", 0))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode())
+                        .isEqualTo(HttpStatus.BAD_REQUEST));
+
+        assertThat(count("SELECT count(*) FROM stock_disponible WHERE product_id = ?", "P4")).isZero();
+        assertThat(count("SELECT count(*) FROM registro_ordenes WHERE product_id = ?", "P4")).isZero();
+    }
+
+    @Test
+    void shouldRejectDuplicateSkuWithoutChangingExistingStock() {
+        assertThatThrownBy(() -> inventoryService.createStock("P1", 3))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode())
+                        .isEqualTo(HttpStatus.CONFLICT));
+
+        assertThat(stock("P1")).isEqualTo(10);
+        assertThat(count("SELECT count(*) FROM registro_ordenes WHERE product_id = ?", "P1")).isZero();
+    }
+
+    @Test
+    void shouldRejectInitialStockOutsideConfiguredRange() {
+        assertThatThrownBy(() -> inventoryService.createStock("P3", -1))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode())
+                        .isEqualTo(HttpStatus.BAD_REQUEST));
+
+        assertThatThrownBy(() -> inventoryService.createStock("P3", maxStockQuantity + 1))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode())
+                        .isEqualTo(HttpStatus.BAD_REQUEST));
+
+        assertThat(count("SELECT count(*) FROM stock_disponible WHERE product_id = ?", "P3")).isZero();
+        assertThat(count("SELECT count(*) FROM registro_ordenes WHERE product_id = ?", "P3")).isZero();
+    }
+
+    @Test
+    void shouldRejectStockEntryThatExceedsConfiguredMaximum() {
+        inventoryService.createStock("P5", maxStockQuantity - 1);
+
+        assertThatThrownBy(() -> inventoryService.applyStockMovement("P5", "entrada", 2))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode())
+                        .isEqualTo(HttpStatus.CONFLICT));
+
+        assertThat(stock("P5")).isEqualTo(maxStockQuantity - 1);
+        assertThat(count("SELECT count(*) FROM registro_ordenes WHERE product_id = ?", "P5")).isEqualTo(1);
+    }
+
+    @Test
+    void shouldListAvailableStock() {
+        assertThat(inventoryService.listStock())
+                .extracting(Stock::getProductId)
+                .containsExactlyInAnyOrder("P1", "P2");
     }
 
     @Test

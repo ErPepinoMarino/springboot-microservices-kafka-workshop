@@ -45,6 +45,33 @@ Workshop práctico de aprendizaje guiado para desarrollar backend empresarial co
 ![Testcontainers](https://img.shields.io/badge/Testcontainers-Testing-lightblue?style=for-the-badge)
 ![OpenAPI / Swagger](https://img.shields.io/badge/OpenAPI-Swagger-85EA2D?style=for-the-badge&logo=swagger)
 
+### Ejecución local
+
+1.  Infraestructura:
+
+    ```powershell
+    docker compose up -d
+    ```
+
+2.  Order Service, en una terminal:
+
+    ```powershell
+    cd modules\order-service
+    .\mvnw.cmd spring-boot:run
+    ```
+
+3.  Inventory Service, en otra terminal:
+
+    ```powershell
+    cd modules\inventory-service
+    .\mvnw.cmd spring-boot:run
+    ```
+
+Swagger: `http://localhost:8080/swagger-ui.html` y
+`http://localhost:8081/swagger-ui.html`. Autenticación básica: `user` /
+`password`. El compose crea `workshop` y `workshop_inventory`, y Kafka en
+`9092`.
+
 ### Nota
 
 Este repositorio es un workshop de aprendizaje. El código evoluciona de forma incremental.
@@ -89,6 +116,32 @@ Practical guided-learning workshop to develop enterprise backend with Java, Spri
 ![Apache Kafka](https://img.shields.io/badge/Apache%20Kafka-Events-black?style=for-the-badge&logo=apache-kafka)
 ![Testcontainers](https://img.shields.io/badge/Testcontainers-Testing-lightblue?style=for-the-badge)
 ![OpenAPI / Swagger](https://img.shields.io/badge/OpenAPI-Swagger-85EA2D?style=for-the-badge&logo=swagger)
+
+### Running locally
+
+1.  Infrastructure:
+
+    ```powershell
+    docker compose up -d
+    ```
+
+2.  Order Service, in one terminal:
+
+    ```powershell
+    cd modules\order-service
+    .\mvnw.cmd spring-boot:run
+    ```
+
+3.  Inventory Service, in another terminal:
+
+    ```powershell
+    cd modules\inventory-service
+    .\mvnw.cmd spring-boot:run
+    ```
+
+Swagger: `http://localhost:8080/swagger-ui.html` and
+`http://localhost:8081/swagger-ui.html`. Basic auth: `user` / `password`.
+Compose creates `workshop` and `workshop_inventory`, and Kafka on `9092`.
 
 ### Note
 

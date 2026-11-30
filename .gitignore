@@ -19,7 +19,7 @@ PROGRESS.md
 
 # Archivos generados por Maven y Gradle
 /target/
-*/target/
+**/target/
 build/
 .gradle/
 

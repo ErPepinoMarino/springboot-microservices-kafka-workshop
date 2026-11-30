@@ -9,11 +9,13 @@ import com.workshop.orders.domain.Order;
 import com.workshop.orders.domain.OrderItem;
 import com.workshop.orders.domain.OrderItemRepository;
 import com.workshop.orders.domain.OrderRepository;
+import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.Valid;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -52,6 +54,13 @@ public class OrderController {
         Order saved = orderRepository.save(order);
 
         return ResponseEntity.status(HttpStatus.CREATED).body(saved);
+    }
+
+    @GetMapping("/{orderId}")
+    public ResponseEntity<Order> getOrder(@PathVariable Long orderId) {
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new EntityNotFoundException("Pedido no encontrado: " + orderId));
+        return ResponseEntity.ok(order);
     }
 
     @PutMapping("/{orderId}")

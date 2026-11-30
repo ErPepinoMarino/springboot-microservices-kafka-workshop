@@ -113,6 +113,33 @@ class OrderControllerIntegrationTest {
         }
 
         @Test
+        void shouldGetOrderByIdAndReturnNotFoundForUnknownOrder() {
+                Long orderId = createDraft("consulta@ejemplo.com");
+
+                ResponseEntity<Order> found = restTemplate
+                        .withBasicAuth("user", "password")
+                        .getForEntity("/orders/" + orderId, Order.class);
+
+                assertThat(found.getStatusCode()).isEqualTo(HttpStatus.OK);
+                assertThat(found.getBody()).isNotNull();
+                assertThat(found.getBody().getId()).isEqualTo(orderId);
+                assertThat(found.getBody().getStatus()).isEqualTo("DRAFT");
+
+                ResponseEntity<String> missing = restTemplate
+                        .withBasicAuth("user", "password")
+                        .getForEntity("/orders/" + Long.MAX_VALUE, String.class);
+
+                assertThat(missing.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        }
+
+        @Test
+        void shouldRejectUnauthenticatedOrderRead() {
+                ResponseEntity<String> response = restTemplate.getForEntity("/orders/1", String.class);
+
+                assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        }
+
+        @Test
         void shouldIgnoreEditsAfterSubmit() {
                 Long orderId = createDraft("cliente@ejemplo.com");
                 replaceLines(orderId, new CreateOrderRequest(List.of(
