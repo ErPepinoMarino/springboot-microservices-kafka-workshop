@@ -18,18 +18,12 @@ public class OutboxEvent {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "aggregate_type", nullable = false)
-    private String aggregateType;
-
-    @Column(name = "aggregate_id", nullable = false)
-    private Long aggregateId;
-
-    @Column(name = "type", nullable = false)
-    private String type;
+    @Column(name = "order_id", nullable = false)
+    private Long orderId;
 
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "payload", nullable = false)
-    private String payload;
+    @Column(name = "order_payload", nullable = false)
+    private String orderPayload;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -53,16 +47,12 @@ public class OutboxEvent {
     }
 
     public OutboxEvent(
-            String aggregateType,
-            Long aggregateId,
-            String type,
-            String payload,
+            Long orderId,
+            String orderPayload,
             Instant createdAt,
             Instant nextAttemptAt) {
-        this.aggregateType = aggregateType;
-        this.aggregateId = aggregateId;
-        this.type = type;
-        this.payload = payload;
+        this.orderId = orderId;
+        this.orderPayload = orderPayload;
         this.createdAt = createdAt;
         this.nextAttemptAt = nextAttemptAt;
     }
@@ -75,36 +65,20 @@ public class OutboxEvent {
         this.id = id;
     }
 
-    public String getAggregateType() {
-        return aggregateType;
+    public Long getOrderId() {
+        return orderId;
     }
 
-    public void setAggregateType(String aggregateType) {
-        this.aggregateType = aggregateType;
+    public void setOrderId(Long orderId) {
+        this.orderId = orderId;
     }
 
-    public Long getAggregateId() {
-        return aggregateId;
+    public String getOrderPayload() {
+        return orderPayload;
     }
 
-    public void setAggregateId(Long aggregateId) {
-        this.aggregateId = aggregateId;
-    }
-
-    public String getType() {
-        return type;
-    }
-
-    public void setType(String type) {
-        this.type = type;
-    }
-
-    public String getPayload() {
-        return payload;
-    }
-
-    public void setPayload(String payload) {
-        this.payload = payload;
+    public void setOrderPayload(String orderPayload) {
+        this.orderPayload = orderPayload;
     }
 
     public Instant getCreatedAt() {
