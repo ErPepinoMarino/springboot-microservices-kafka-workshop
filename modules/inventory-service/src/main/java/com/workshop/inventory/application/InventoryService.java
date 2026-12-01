@@ -188,7 +188,7 @@ public class InventoryService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pedido sin id");
         }
 
-        if (processedOrderRepository.insertIfAbsent(orderId, "CANCELLED") == 1) {
+        if (processedOrderRepository.insertIfAbsent(orderId, "CANCELLED_UNNOTIFIED") == 1) {
             outboxWriter.recordInventoryCancelled(
                     orderId, new InventoryCancelledEvent(orderId, Instant.now()));
             return;
@@ -203,7 +203,7 @@ public class InventoryService {
         }
 
         releaseReservedStock(orderId);
-        state.setState("CANCELLED");
+        state.setState("CANCELLED_UNNOTIFIED");
         processedOrderRepository.save(state);
         outboxWriter.recordInventoryCancelled(
                 orderId, new InventoryCancelledEvent(orderId, Instant.now()));

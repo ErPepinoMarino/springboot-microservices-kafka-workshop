@@ -128,6 +128,8 @@ class InventoryKafkaEndToEndTest {
                 new OrderCancelledEvent(orderId, Instant.now())).get().getRecordMetadata();
 
         awaitStock("P1", 10);
+        assertThat(stateOf(orderId)).isEqualTo("CANCELLED_UNNOTIFIED");
+
         outboxRelay.publishPending();
 
         ConsumerRecord<String, InventoryCancelledEvent> cancelled = consumeNext(
@@ -157,12 +159,13 @@ class InventoryKafkaEndToEndTest {
                 orderId.toString(),
                 new OrderCancelledEvent(orderId, Instant.now())).get().getRecordMetadata();
 
-        awaitState(orderId, "CANCELLED");
+        awaitState(orderId, "CANCELLED_UNNOTIFIED");
         outboxRelay.publishPending();
 
         ConsumerRecord<String, InventoryCancelledEvent> cancelled = consumeNext(
                 "inventory.cancelled", InventoryCancelledEvent.class, orderId, 10);
         assertThat(cancelled).isNotNull();
+        assertThat(stateOf(orderId)).isEqualTo("CANCELLED");
 
         RecordMetadata created = orderCreatedTemplate.send(
                 "orders.created",

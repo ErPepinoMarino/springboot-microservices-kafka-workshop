@@ -2,6 +2,7 @@ package com.workshop.inventory.application;
 
 import com.workshop.inventory.domain.OutboxEvent;
 import com.workshop.inventory.domain.OutboxEventRepository;
+import com.workshop.inventory.domain.ProcessedOrderRepository;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.time.Instant;
@@ -36,6 +37,7 @@ public class OutboxRelay {
     };
 
     private final OutboxEventRepository outboxEventRepository;
+    private final ProcessedOrderRepository processedOrderRepository;
     private final KafkaTemplate<Object, Object> kafkaTemplate;
     private final ObjectMapper objectMapper;
     private final TransactionTemplate transactionTemplate;
@@ -47,6 +49,7 @@ public class OutboxRelay {
 
     public OutboxRelay(
             OutboxEventRepository outboxEventRepository,
+            ProcessedOrderRepository processedOrderRepository,
             KafkaTemplate<Object, Object> kafkaTemplate,
             ObjectMapper objectMapper,
             PlatformTransactionManager transactionManager,
@@ -55,6 +58,7 @@ public class OutboxRelay {
             @Value("${outbox.relay.ack-timeout-ms:10000}") long ackTimeoutMs,
             @Value("${outbox.relay.scheduling-enabled:true}") boolean schedulingEnabled) {
         this.outboxEventRepository = outboxEventRepository;
+        this.processedOrderRepository = processedOrderRepository;
         this.kafkaTemplate = kafkaTemplate;
         this.objectMapper = objectMapper;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
@@ -130,6 +134,15 @@ public class OutboxRelay {
         transactionTemplate.executeWithoutResult(status -> {
             event.setProcessedAt(Instant.now());
             outboxEventRepository.save(event);
+
+            if ("InventoryCancelled".equals(event.getEventType())) {
+                processedOrderRepository.findById(event.getOrderId()).ifPresent(state -> {
+                    if ("CANCELLED_UNNOTIFIED".equals(state.getState())) {
+                        state.setState("CANCELLED");
+                        processedOrderRepository.save(state);
+                    }
+                });
+            }
         });
     }
 
