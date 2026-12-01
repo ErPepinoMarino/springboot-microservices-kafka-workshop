@@ -26,7 +26,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "outbox.relay.enabled=false")
 @Testcontainers
 @AutoConfigureTestRestTemplate
 class OrderControllerIntegrationTest {

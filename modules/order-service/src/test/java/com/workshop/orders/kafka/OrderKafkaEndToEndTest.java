@@ -6,9 +6,11 @@ import com.workshop.orders.application.CreateOrderItemRequest;
 import com.workshop.orders.application.InventoryRejectedEvent;
 import com.workshop.orders.application.InventoryReservedEvent;
 import com.workshop.orders.application.OrderCreatedEvent;
+import com.workshop.orders.application.OutboxRelay;
 import com.workshop.orders.domain.Order;
 import com.workshop.orders.domain.OrderItemRepository;
 import com.workshop.orders.domain.OrderRepository;
+import com.workshop.orders.domain.OutboxEventRepository;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -47,7 +49,9 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "outbox.relay.scheduling-enabled=false")
 @AutoConfigureTestRestTemplate
 @Testcontainers
 class OrderKafkaEndToEndTest {
@@ -79,6 +83,12 @@ class OrderKafkaEndToEndTest {
     private OrderItemRepository orderItemRepository;
 
     @Autowired
+    private OutboxEventRepository outboxEventRepository;
+
+    @Autowired
+    private OutboxRelay outboxRelay;
+
+    @Autowired
     private KafkaTemplate<String, InventoryReservedEvent> reservedTemplate;
 
     @Autowired
@@ -86,6 +96,7 @@ class OrderKafkaEndToEndTest {
 
     @BeforeEach
     void cleanUp() {
+        outboxEventRepository.deleteAll();
         orderItemRepository.deleteAll();
         orderRepository.deleteAll();
     }
@@ -98,6 +109,8 @@ class OrderKafkaEndToEndTest {
         ResponseEntity<String> submitted = submit(orderId);
         assertThat(submitted.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(submitted.getBody()).contains("PENDING");
+
+        outboxRelay.publishPending();
 
         ConsumerRecord<String, OrderCreatedEvent> orderCreated =
                 consumeNext("orders.created", OrderCreatedEvent.class, orderId, 10);
@@ -121,6 +134,8 @@ class OrderKafkaEndToEndTest {
         ResponseEntity<String> submitted = submit(orderId);
         assertThat(submitted.getStatusCode()).isEqualTo(HttpStatus.OK);
 
+        outboxRelay.publishPending();
+
         ConsumerRecord<String, OrderCreatedEvent> orderCreated =
                 consumeNext("orders.created", OrderCreatedEvent.class, orderId, 10);
         assertThat(orderCreated).isNotNull();
@@ -140,6 +155,7 @@ class OrderKafkaEndToEndTest {
         Long orderId = createDraft("cliente@ejemplo.com");
         replaceLines(orderId, List.of(new CreateOrderItemRequest("P1", 2)));
         submit(orderId);
+        outboxRelay.publishPending();
         ConsumerRecord<String, OrderCreatedEvent> orderCreated =
                 consumeNext("orders.created", OrderCreatedEvent.class, orderId, 10);
         assertThat(orderCreated).isNotNull();
