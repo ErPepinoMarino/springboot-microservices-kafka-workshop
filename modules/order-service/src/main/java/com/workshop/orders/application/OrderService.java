@@ -6,6 +6,7 @@ import com.workshop.orders.domain.OrderItemRepository;
 import com.workshop.orders.domain.OrderRepository;
 import jakarta.persistence.EntityNotFoundException;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -17,10 +18,15 @@ public class OrderService {
 
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
+    private final OutboxWriter outboxWriter;
 
-    public OrderService(OrderRepository orderRepository, OrderItemRepository orderItemRepository) {
+    public OrderService(
+            OrderRepository orderRepository,
+            OrderItemRepository orderItemRepository,
+            OutboxWriter outboxWriter) {
         this.orderRepository = orderRepository;
         this.orderItemRepository = orderItemRepository;
+        this.outboxWriter = outboxWriter;
     }
 
     @Transactional
@@ -59,6 +65,20 @@ public class OrderService {
         }
 
         order.setStatus("PENDING");
+
+        List<OrderCreatedEvent.OrderItemEvent> lines = orderItemRepository.findByIdOrderId(orderId).stream()
+                .map(line -> new OrderCreatedEvent.OrderItemEvent(
+                        line.getId().getProductId(),
+                        line.getQuantity()))
+                .toList();
+
+        OrderCreatedEvent event = new OrderCreatedEvent(
+                order.getId(),
+                order.getCreatedAt(),
+                lines);
+
+        outboxWriter.recordOrderCreated(order.getId(), event);
+
         return order;
     }
 
