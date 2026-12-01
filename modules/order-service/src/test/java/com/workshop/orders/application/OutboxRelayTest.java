@@ -30,7 +30,7 @@ class OutboxRelayTest {
     private OutboxEventRepository outboxEventRepository;
 
     @Mock
-    private KafkaTemplate<String, OrderCreatedEvent> kafkaTemplate;
+    private KafkaTemplate<Object, Object> kafkaTemplate;
 
     @Mock
     private ObjectMapper objectMapper;
@@ -97,6 +97,25 @@ class OutboxRelayTest {
         assertThat(event.getFailedAt()).isNull();
         assertThat(event.getNextAttemptAt()).isAfterOrEqualTo(before.plusSeconds(10));
         assertThat(event.getLastError()).contains("broker down");
+        verify(outboxEventRepository).save(event);
+    }
+
+    @Test
+    void publishesCancelledEventToCancelledTopic() throws Exception {
+        OutboxEvent event = dueEvent(0);
+        event.setEventType("OrderCancelled");
+        OrderCancelledEvent payload = new OrderCancelledEvent(42L, Instant.now());
+
+        when(outboxEventRepository.findPendingDue(any(Instant.class), any(PageRequest.class)))
+                .thenReturn(List.of(event));
+        when(objectMapper.readValue(event.getOrderPayload(), OrderCancelledEvent.class))
+                .thenReturn(payload);
+        when(kafkaTemplate.send(eq("orders.cancelled"), eq("42"), eq(payload)))
+                .thenReturn(CompletableFuture.completedFuture(null));
+
+        relay.publishPending();
+
+        assertThat(event.getProcessedAt()).isNotNull();
         verify(outboxEventRepository).save(event);
     }
 

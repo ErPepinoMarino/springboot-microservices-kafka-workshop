@@ -36,6 +36,16 @@ public class OrderEventConsumer {
         }
     }
 
+    @KafkaListener(topics = "inventory.cancelled", groupId = "order-service")
+    @Transactional
+    public void onInventoryCancelled(InventoryCancelledEvent event) {
+        Order order = findOrder(event.orderId());
+        if ("CANCELLING".equals(order.getStatus())) {
+            order.setStatus("CANCELLED");
+            orderRepository.save(order);
+        }
+    }
+
     private Order findOrder(Long orderId) {
         return orderRepository.findById(orderId)
                 .orElseThrow(() -> new EntityNotFoundException("Pedido no encontrado: " + orderId));

@@ -22,13 +22,22 @@ public class OutboxWriter {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordOrderCreated(Long orderId, OrderCreatedEvent event) {
+        record(orderId, "OrderCreated", event);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordOrderCancelled(Long orderId, OrderCancelledEvent event) {
+        record(orderId, "OrderCancelled", event);
+    }
+
+    private void record(Long orderId, String eventType, Object event) {
         try {
             String payload = objectMapper.writeValueAsString(event);
             Instant now = Instant.now();
-            outboxEventRepository.save(new OutboxEvent(orderId, payload, now, now));
+            outboxEventRepository.save(new OutboxEvent(orderId, eventType, payload, now, now));
         } catch (JacksonException ex) {
             throw new IllegalStateException(
-                    "No se pudo serializar OrderCreated para el pedido " + orderId, ex);
+                    "No se pudo serializar " + eventType + " para el pedido " + orderId, ex);
         }
     }
 }

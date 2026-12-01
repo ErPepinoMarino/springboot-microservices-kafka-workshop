@@ -62,4 +62,9 @@ public class OrderController {
     public ResponseEntity<Order> submitDraft(@PathVariable Long orderId) {
         return ResponseEntity.ok(orderService.submitDraft(orderId));
     }
+
+    @PostMapping("/{orderId}/cancel")
+    public ResponseEntity<Order> cancel(@PathVariable Long orderId) {
+        return ResponseEntity.ok(orderService.cancel(orderId));
+    }
 }

@@ -5,6 +5,7 @@ import com.workshop.orders.domain.OrderItem;
 import com.workshop.orders.domain.OrderItemRepository;
 import com.workshop.orders.domain.OrderRepository;
 import jakarta.persistence.EntityNotFoundException;
+import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -78,6 +79,26 @@ public class OrderService {
                 lines);
 
         outboxWriter.recordOrderCreated(order.getId(), event);
+
+        return order;
+    }
+
+    @Transactional
+    public Order cancel(Long orderId) {
+        Order order = findOrder(orderId);
+
+        if ("CANCELLING".equals(order.getStatus()) || "CANCELLED".equals(order.getStatus())) {
+            return order;
+        }
+        if (!"PENDING".equals(order.getStatus()) && !"CONFIRMED".equals(order.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "El pedido " + orderId + " no se puede cancelar en estado " + order.getStatus());
+        }
+
+        order.setStatus("CANCELLING");
+        outboxWriter.recordOrderCancelled(
+                order.getId(),
+                new OrderCancelledEvent(order.getId(), Instant.now()));
 
         return order;
     }

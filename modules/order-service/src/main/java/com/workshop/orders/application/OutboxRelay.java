@@ -37,7 +37,7 @@ public class OutboxRelay {
     };
 
     private final OutboxEventRepository outboxEventRepository;
-    private final KafkaTemplate<String, OrderCreatedEvent> kafkaTemplate;
+    private final KafkaTemplate<Object, Object> kafkaTemplate;
     private final ObjectMapper objectMapper;
     private final TransactionTemplate transactionTemplate;
     private final int batchSize;
@@ -48,7 +48,7 @@ public class OutboxRelay {
 
     public OutboxRelay(
             OutboxEventRepository outboxEventRepository,
-            KafkaTemplate<String, OrderCreatedEvent> kafkaTemplate,
+            KafkaTemplate<Object, Object> kafkaTemplate,
             ObjectMapper objectMapper,
             PlatformTransactionManager transactionManager,
             @Value("${outbox.relay.batch-size:50}") int batchSize,
@@ -102,8 +102,22 @@ public class OutboxRelay {
 
     private void publish(OutboxEvent event) {
         try {
-            OrderCreatedEvent payload = objectMapper.readValue(event.getOrderPayload(), OrderCreatedEvent.class);
-            kafkaTemplate.send(ORDERS_CREATED_TOPIC, event.getOrderId().toString(), payload)
+            Object payload;
+            String topic;
+            switch (event.getEventType()) {
+                case "OrderCreated" -> {
+                    payload = objectMapper.readValue(event.getOrderPayload(), OrderCreatedEvent.class);
+                    topic = ORDERS_CREATED_TOPIC;
+                }
+                case "OrderCancelled" -> {
+                    payload = objectMapper.readValue(event.getOrderPayload(), OrderCancelledEvent.class);
+                    topic = "orders.cancelled";
+                }
+                default -> throw new IllegalStateException(
+                        "Tipo de evento outbox desconocido: " + event.getEventType());
+            }
+
+            kafkaTemplate.send(topic, event.getOrderId().toString(), payload)
                     .get(ackTimeoutMs, TimeUnit.MILLISECONDS);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();

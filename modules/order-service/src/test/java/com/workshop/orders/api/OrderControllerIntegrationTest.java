@@ -6,6 +6,9 @@ import com.workshop.orders.application.CreateOrderRequest;
 import com.workshop.orders.domain.Order;
 import com.workshop.orders.domain.OrderItem;
 import com.workshop.orders.domain.OrderItemRepository;
+import com.workshop.orders.domain.OrderRepository;
+import com.workshop.orders.domain.OutboxEvent;
+import com.workshop.orders.domain.OutboxEventRepository;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,6 +54,57 @@ class OrderControllerIntegrationTest {
 
         @Autowired
         private OrderItemRepository orderItemRepository;
+
+        @Autowired
+        private OrderRepository orderRepository;
+
+        @Autowired
+        private OutboxEventRepository outboxEventRepository;
+
+        @Test
+        void shouldCancelPendingOrderAndWriteOutboxOnce() {
+                Long orderId = createDraft("cancela@ejemplo.com");
+                replaceLines(orderId, new CreateOrderRequest(List.of(
+                        new CreateOrderItemRequest("patatas", 1)
+                )));
+                submit(orderId);
+
+                ResponseEntity<String> first = cancel(orderId);
+                ResponseEntity<String> second = cancel(orderId);
+
+                assertThat(first.getStatusCode()).isEqualTo(HttpStatus.OK);
+                assertThat(first.getBody()).contains("CANCELLING");
+                assertThat(second.getStatusCode()).isEqualTo(HttpStatus.OK);
+                assertThat(second.getBody()).contains("CANCELLING");
+                assertThat(cancelledOutboxOf(orderId)).hasSize(1);
+        }
+
+        @Test
+        void shouldCancelConfirmedOrder() {
+                Long orderId = createDraft("confirmado@ejemplo.com");
+                replaceLines(orderId, new CreateOrderRequest(List.of(
+                        new CreateOrderItemRequest("patatas", 1)
+                )));
+                submit(orderId);
+
+                Order order = orderRepository.findById(orderId).orElseThrow();
+                order.setStatus("CONFIRMED");
+                orderRepository.save(order);
+
+                ResponseEntity<String> response = cancel(orderId);
+
+                assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+                assertThat(response.getBody()).contains("CANCELLING");
+                assertThat(cancelledOutboxOf(orderId)).hasSize(1);
+        }
+
+        @Test
+        void shouldRejectCancelOfDraft() {
+                Long orderId = createDraft("borrador@ejemplo.com");
+
+                assertThat(cancel(orderId).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                assertThat(cancelledOutboxOf(orderId)).isEmpty();
+        }
 
         @Test
         void shouldAddModifyAndDeleteLinesWithPut() {
@@ -222,6 +276,19 @@ class OrderControllerIntegrationTest {
                 return restTemplate
                         .withBasicAuth("user", "password")
                         .postForEntity("/orders/" + orderId + "/submit", null, String.class);
+        }
+
+        private ResponseEntity<String> cancel(Long orderId) {
+                return restTemplate
+                        .withBasicAuth("user", "password")
+                        .postForEntity("/orders/" + orderId + "/cancel", null, String.class);
+        }
+
+        private List<OutboxEvent> cancelledOutboxOf(Long orderId) {
+                return outboxEventRepository.findAll().stream()
+                        .filter(event -> orderId.equals(event.getOrderId()))
+                        .filter(event -> "OrderCancelled".equals(event.getEventType()))
+                        .toList();
         }
 
         private List<OrderItem> itemsOf(Long orderId) {

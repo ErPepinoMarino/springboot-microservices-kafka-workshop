@@ -3,8 +3,10 @@ package com.workshop.orders.kafka;
 import com.workshop.orders.application.CreateDraftRequest;
 import com.workshop.orders.application.CreateOrderRequest;
 import com.workshop.orders.application.CreateOrderItemRequest;
+import com.workshop.orders.application.InventoryCancelledEvent;
 import com.workshop.orders.application.InventoryRejectedEvent;
 import com.workshop.orders.application.InventoryReservedEvent;
+import com.workshop.orders.application.OrderCancelledEvent;
 import com.workshop.orders.application.OrderCreatedEvent;
 import com.workshop.orders.application.OutboxRelay;
 import com.workshop.orders.domain.Order;
@@ -94,6 +96,9 @@ class OrderKafkaEndToEndTest {
     @Autowired
     private KafkaTemplate<String, InventoryRejectedEvent> rejectedTemplate;
 
+    @Autowired
+    private KafkaTemplate<String, InventoryCancelledEvent> cancelledTemplate;
+
     @BeforeEach
     void cleanUp() {
         outboxEventRepository.deleteAll();
@@ -172,6 +177,37 @@ class OrderKafkaEndToEndTest {
         assertThat(order.getStatus()).isEqualTo("CONFIRMED");
     }
 
+    @Test
+    void shouldCancelConfirmedOrderAndPublishCancelledEvent() throws Exception {
+        Long orderId = createDraft("cancelacion@ejemplo.com");
+        replaceLines(orderId, List.of(new CreateOrderItemRequest("P1", 2)));
+
+        submit(orderId);
+        outboxRelay.publishPending();
+        ConsumerRecord<String, OrderCreatedEvent> orderCreated =
+                consumeNext("orders.created", OrderCreatedEvent.class, orderId, 10);
+        assertThat(orderCreated).isNotNull();
+
+        reservedTemplate.send("inventory.reserved", orderId.toString(),
+                new InventoryReservedEvent(orderId, Instant.now())).get();
+        awaitStatus(orderId, "CONFIRMED");
+
+        ResponseEntity<String> cancelled = cancel(orderId);
+        assertThat(cancelled.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(cancelled.getBody()).contains("CANCELLING");
+
+        outboxRelay.publishPending();
+        ConsumerRecord<String, OrderCancelledEvent> orderCancelled =
+                consumeNext("orders.cancelled", OrderCancelledEvent.class, orderId, 10);
+        assertThat(orderCancelled).isNotNull();
+        assertThat(orderCancelled.value().orderId()).isEqualTo(orderId);
+
+        cancelledTemplate.send("inventory.cancelled", orderId.toString(),
+                new InventoryCancelledEvent(orderId, Instant.now())).get();
+
+        awaitStatus(orderId, "CANCELLED");
+    }
+
     private void awaitStatus(Long orderId, String expectedStatus) throws InterruptedException {
         long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
         while (System.nanoTime() < deadline) {
@@ -234,6 +270,11 @@ class OrderKafkaEndToEndTest {
         return restTemplate.withBasicAuth("user", "password").exchange(
                 "/orders/" + orderId + "/submit", HttpMethod.POST, null, String.class);
     }
+
+    private ResponseEntity<String> cancel(Long orderId) {
+        return restTemplate.withBasicAuth("user", "password").exchange(
+                "/orders/" + orderId + "/cancel", HttpMethod.POST, null, String.class);
+    }
     
     private <T> ConsumerRecord<String, T> consumeNext(
             String topic, Class<T> type, Long orderId, int seconds) throws Exception {
@@ -244,7 +285,8 @@ class OrderKafkaEndToEndTest {
         props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, org.springframework.kafka.support.serializer.JacksonJsonDeserializer.class.getName());
         props.put("spring.json.trusted.packages", "com.workshop.orders");
         props.put("spring.json.type.mapping",
-                "OrderCreated:com.workshop.orders.application.OrderCreatedEvent");
+                "OrderCreated:com.workshop.orders.application.OrderCreatedEvent,"
+                        + "OrderCancelled:com.workshop.orders.application.OrderCancelledEvent");
         props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
 
         try (KafkaConsumer<String, T> consumer = new KafkaConsumer<>(props)) {

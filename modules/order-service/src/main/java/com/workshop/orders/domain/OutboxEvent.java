@@ -21,6 +21,9 @@ public class OutboxEvent {
     @Column(name = "order_id", nullable = false)
     private Long orderId;
 
+    @Column(name = "event_type", nullable = false)
+    private String eventType;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "order_payload", nullable = false)
     private String orderPayload;
@@ -51,7 +54,17 @@ public class OutboxEvent {
             String orderPayload,
             Instant createdAt,
             Instant nextAttemptAt) {
+        this(orderId, "OrderCreated", orderPayload, createdAt, nextAttemptAt);
+    }
+
+    public OutboxEvent(
+            Long orderId,
+            String eventType,
+            String orderPayload,
+            Instant createdAt,
+            Instant nextAttemptAt) {
         this.orderId = orderId;
+        this.eventType = eventType;
         this.orderPayload = orderPayload;
         this.createdAt = createdAt;
         this.nextAttemptAt = nextAttemptAt;
@@ -71,6 +84,14 @@ public class OutboxEvent {
 
     public void setOrderId(Long orderId) {
         this.orderId = orderId;
+    }
+
+    public String getEventType() {
+        return eventType;
+    }
+
+    public void setEventType(String eventType) {
+        this.eventType = eventType;
     }
 
     public String getOrderPayload() {
