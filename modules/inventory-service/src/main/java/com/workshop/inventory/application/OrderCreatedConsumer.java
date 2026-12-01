@@ -25,9 +25,9 @@ public class OrderCreatedConsumer {
                             .toList()
             );
 
-            inventoryService.reserveOrder(request);
-
-            eventProducer.sendReserved(event.orderId());
+            if (inventoryService.reserveOrder(request)) {
+                eventProducer.sendReserved(event.orderId());
+            }
         } catch (Exception ex) {
             eventProducer.sendRejected(event.orderId(), ex.getMessage());
         }

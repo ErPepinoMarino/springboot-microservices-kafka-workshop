@@ -1,5 +1,6 @@
 package com.workshop.inventory.application;
 
+import com.workshop.inventory.domain.ProcessedOrder;
 import com.workshop.inventory.domain.ProcessedOrderRepository;
 import com.workshop.inventory.domain.Stock;
 import com.workshop.inventory.domain.StockMovement;
@@ -29,15 +30,18 @@ public class InventoryService {
     private final StockRepository stockRepository;
     private final StockMovementRepository stockMovementRepository;
     private final ProcessedOrderRepository processedOrderRepository;
+    private final OutboxWriter outboxWriter;
     private final int maxStockQuantity;
 
     public InventoryService(StockRepository stockRepository,
                             StockMovementRepository stockMovementRepository,
                             ProcessedOrderRepository processedOrderRepository,
+                            OutboxWriter outboxWriter,
                             @Value("${inventory.stock.max-quantity}") int maxStockQuantity) {
         this.stockRepository = stockRepository;
         this.stockMovementRepository = stockMovementRepository;
         this.processedOrderRepository = processedOrderRepository;
+        this.outboxWriter = outboxWriter;
         this.maxStockQuantity = maxStockQuantity;
     }
 
@@ -114,7 +118,7 @@ public class InventoryService {
     }
 
     @Transactional
-    public void reserveOrder(ReserveOrderRequest request) {
+    public boolean reserveOrder(ReserveOrderRequest request) {
         Long orderId = request.orderId();
         if (orderId == null || request.lines() == null || request.lines().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pedido sin líneas: " + orderId);
@@ -140,9 +144,9 @@ public class InventoryService {
                     "Productos repetidos en el pedido: " + String.join(", ", duplicates));
         }
 
-        if (processedOrderRepository.insertIfAbsent(orderId) == 0) {
-            log.info("Pedido {} ya procesado; se ignora la reentrega", orderId);
-            return;
+        if (processedOrderRepository.insertIfAbsent(orderId, "RESERVED") == 0) {
+            log.info("Pedido {} ya procesado o cancelado; se ignora la reentrega", orderId);
+            return false;
         }
 
         // Orden fijo de SKUs para evitar deadlocks entre pedidos multilínea.
@@ -175,5 +179,60 @@ public class InventoryService {
         }
 
         log.info("Stock reservado para el pedido {}: {} líneas", orderId, lines.size());
+        return true;
+    }
+
+    @Transactional
+    public void cancelOrder(Long orderId) {
+        if (orderId == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pedido sin id");
+        }
+
+        if (processedOrderRepository.insertIfAbsent(orderId, "CANCELLED") == 1) {
+            outboxWriter.recordInventoryCancelled(
+                    orderId, new InventoryCancelledEvent(orderId, Instant.now()));
+            return;
+        }
+
+        ProcessedOrder state = processedOrderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new IllegalStateException(
+                        "Estado no encontrado para el pedido " + orderId));
+
+        if (!"RESERVED".equals(state.getState())) {
+            return;
+        }
+
+        releaseReservedStock(orderId);
+        state.setState("CANCELLED");
+        processedOrderRepository.save(state);
+        outboxWriter.recordInventoryCancelled(
+                orderId, new InventoryCancelledEvent(orderId, Instant.now()));
+    }
+
+    private void releaseReservedStock(Long orderId) {
+        Map<String, Integer> quantities = new HashMap<>();
+        for (StockMovement movement : stockMovementRepository.findByOrderIdAndMovementType(orderId, "salida")) {
+            quantities.merge(movement.getProductId(), movement.getQuantity(), Integer::sum);
+        }
+
+        List<String> products = quantities.keySet().stream().sorted().toList();
+        Map<String, Stock> lockedStocks = new HashMap<>();
+        for (String productId : products) {
+            Stock stock = stockRepository.findByIdForUpdate(productId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                            "SKU sin stock: " + productId));
+            lockedStocks.put(productId, stock);
+        }
+
+        for (String productId : products) {
+            int quantity = quantities.get(productId);
+            Stock stock = lockedStocks.get(productId);
+            stock.setAvailableQuantity(stock.getAvailableQuantity() + quantity);
+            stockRepository.save(stock);
+            stockMovementRepository.save(new StockMovement(
+                    productId, orderId, "entrada", quantity, Instant.now()));
+        }
+
+        log.info("Stock liberado para el pedido {}: {} líneas", orderId, products.size());
     }
 }

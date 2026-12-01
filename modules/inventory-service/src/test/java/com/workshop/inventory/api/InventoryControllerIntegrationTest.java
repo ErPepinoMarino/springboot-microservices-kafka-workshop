@@ -23,7 +23,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "spring.kafka.listener.auto-startup=false"
+        properties = {
+                "spring.kafka.listener.auto-startup=false",
+                "outbox.relay.scheduling-enabled=false"
+        }
 )
 @Testcontainers
 @AutoConfigureTestRestTemplate

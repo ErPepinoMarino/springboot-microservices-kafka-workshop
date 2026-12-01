@@ -1,8 +1,11 @@
 package com.workshop.inventory.kafka;
 
+import com.workshop.inventory.application.InventoryCancelledEvent;
 import com.workshop.inventory.application.InventoryRejectedEvent;
 import com.workshop.inventory.application.InventoryReservedEvent;
+import com.workshop.inventory.application.OrderCancelledEvent;
 import com.workshop.inventory.application.OrderCreatedEvent;
+import com.workshop.inventory.application.OutboxRelay;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -34,7 +37,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest
+@SpringBootTest(properties = "outbox.relay.scheduling-enabled=false")
 @Testcontainers
 class InventoryKafkaEndToEndTest {
 
@@ -57,18 +60,27 @@ class InventoryKafkaEndToEndTest {
         registry.add("spring.kafka.bootstrap-servers", kafka::getBootstrapServers);
         registry.add("spring.kafka.producer.properties.spring.json.type.mapping", () ->
                 "OrderCreated:com.workshop.inventory.application.OrderCreatedEvent,"
+                        + "OrderCancelled:com.workshop.inventory.application.OrderCancelledEvent,"
                         + "InventoryReserved:com.workshop.inventory.application.InventoryReservedEvent,"
-                        + "InventoryRejected:com.workshop.inventory.application.InventoryRejectedEvent");
+                        + "InventoryRejected:com.workshop.inventory.application.InventoryRejectedEvent,"
+                        + "InventoryCancelled:com.workshop.inventory.application.InventoryCancelledEvent");
     }
 
     @Autowired
     private KafkaTemplate<String, OrderCreatedEvent> orderCreatedTemplate;
 
     @Autowired
+    private KafkaTemplate<String, OrderCancelledEvent> orderCancelledTemplate;
+
+    @Autowired
+    private OutboxRelay outboxRelay;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @BeforeEach
     void seedStock() {
+        jdbcTemplate.update("DELETE FROM outbox");
         jdbcTemplate.update("DELETE FROM registro_ordenes");
         jdbcTemplate.update("DELETE FROM processed_order");
         jdbcTemplate.update("DELETE FROM stock_disponible");
@@ -93,6 +105,79 @@ class InventoryKafkaEndToEndTest {
         assertThat(received).isNotNull();
         assertThat(received.key()).isEqualTo(event.orderId().toString());
         assertThat(received.value().orderId()).isEqualTo(event.orderId());
+    }
+
+    @Test
+    void shouldCancelReservedOrderOnlyOnceAndRestoreStock() throws Exception {
+        Long orderId = ORDER_IDS.incrementAndGet();
+        OrderCreatedEvent created = new OrderCreatedEvent(
+                orderId,
+                Instant.now(),
+                List.of(new OrderCreatedEvent.OrderItemEvent("P1", 2))
+        );
+
+        orderCreatedTemplate.send("orders.created", orderId.toString(), created).get();
+        ConsumerRecord<String, InventoryReservedEvent> reserved = consumeNext(
+                "inventory.reserved", InventoryReservedEvent.class, orderId, 10);
+        assertThat(reserved).isNotNull();
+        awaitStock("P1", 8);
+
+        RecordMetadata cancellation = orderCancelledTemplate.send(
+                "orders.cancelled",
+                orderId.toString(),
+                new OrderCancelledEvent(orderId, Instant.now())).get().getRecordMetadata();
+
+        awaitStock("P1", 10);
+        outboxRelay.publishPending();
+
+        ConsumerRecord<String, InventoryCancelledEvent> cancelled = consumeNext(
+                "inventory.cancelled", InventoryCancelledEvent.class, orderId, 10);
+        assertThat(cancelled).isNotNull();
+        assertThat(cancelled.value().orderId()).isEqualTo(orderId);
+        assertThat(stateOf(orderId)).isEqualTo("CANCELLED");
+        assertThat(movementsOf(orderId)).isEqualTo(2);
+
+        RecordMetadata duplicate = orderCancelledTemplate.send(
+                "orders.cancelled",
+                orderId.toString(),
+                new OrderCancelledEvent(orderId, Instant.now())).get().getRecordMetadata();
+        awaitConsumed(cancellation);
+        awaitConsumed(duplicate);
+
+        assertThat(stockOf("P1")).isEqualTo(10);
+        assertThat(movementsOf(orderId)).isEqualTo(2);
+    }
+
+    @Test
+    void shouldCancelOrderBeforeReservationWithoutTouchingStock() throws Exception {
+        Long orderId = ORDER_IDS.incrementAndGet();
+
+        RecordMetadata cancellation = orderCancelledTemplate.send(
+                "orders.cancelled",
+                orderId.toString(),
+                new OrderCancelledEvent(orderId, Instant.now())).get().getRecordMetadata();
+
+        awaitState(orderId, "CANCELLED");
+        outboxRelay.publishPending();
+
+        ConsumerRecord<String, InventoryCancelledEvent> cancelled = consumeNext(
+                "inventory.cancelled", InventoryCancelledEvent.class, orderId, 10);
+        assertThat(cancelled).isNotNull();
+
+        RecordMetadata created = orderCreatedTemplate.send(
+                "orders.created",
+                orderId.toString(),
+                new OrderCreatedEvent(
+                        orderId,
+                        Instant.now(),
+                        List.of(new OrderCreatedEvent.OrderItemEvent("P1", 2)))).get().getRecordMetadata();
+
+        awaitConsumed(cancellation);
+        awaitConsumed(created);
+
+        assertThat(stockOf("P1")).isEqualTo(10);
+        assertThat(movementsOf(orderId)).isZero();
+        assertThat(stateOf(orderId)).isEqualTo("CANCELLED");
     }
 
     @Test
@@ -160,6 +245,47 @@ class InventoryKafkaEndToEndTest {
                 .isEqualTo(1);
     }
 
+    private void awaitStock(String productId, int expected) throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        while (System.nanoTime() < deadline) {
+            if (stockOf(productId) == expected) {
+                return;
+            }
+            Thread.sleep(100);
+        }
+        assertThat(stockOf(productId)).isEqualTo(expected);
+    }
+
+    private int stockOf(String productId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT available_quantity FROM stock_disponible WHERE product_id = ?",
+                Integer.class, productId);
+    }
+
+    private int movementsOf(Long orderId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM registro_ordenes WHERE order_id = ?", Integer.class, orderId);
+    }
+
+    private String stateOf(Long orderId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT state FROM processed_order WHERE order_id = ?", String.class, orderId);
+    }
+
+    private void awaitState(Long orderId, String expected) throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        while (System.nanoTime() < deadline) {
+            Integer count = jdbcTemplate.queryForObject(
+                    "SELECT count(*) FROM processed_order WHERE order_id = ? AND state = ?",
+                    Integer.class, orderId, expected);
+            if (count != null && count == 1) {
+                return;
+            }
+            Thread.sleep(100);
+        }
+        assertThat(stateOf(orderId)).isEqualTo(expected);
+    }
+
     private void awaitConsumed(RecordMetadata metadata) throws Exception {
         TopicPartition partition = new TopicPartition(metadata.topic(), metadata.partition());
         long expectedOffset = metadata.offset() + 1;
@@ -194,7 +320,8 @@ class InventoryKafkaEndToEndTest {
         props.put("spring.json.trusted.packages", "com.workshop.inventory.application");
         props.put("spring.json.type.mapping",
                 "InventoryReserved:com.workshop.inventory.application.InventoryReservedEvent,"
-                        + "InventoryRejected:com.workshop.inventory.application.InventoryRejectedEvent");
+                        + "InventoryRejected:com.workshop.inventory.application.InventoryRejectedEvent,"
+                        + "InventoryCancelled:com.workshop.inventory.application.InventoryCancelledEvent");
         props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
 
         try (KafkaConsumer<String, T> consumer = new KafkaConsumer<>(props)) {

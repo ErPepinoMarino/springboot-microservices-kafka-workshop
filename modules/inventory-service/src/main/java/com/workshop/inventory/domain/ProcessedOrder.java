@@ -17,11 +17,19 @@ public class ProcessedOrder {
     @Column(name = "processed_at", nullable = false)
     private Instant processedAt;
 
+    @Column(name = "state", nullable = false)
+    private String state;
+
     public ProcessedOrder() {
     }
 
     public ProcessedOrder(Long orderId, Instant processedAt) {
+        this(orderId, "RESERVED", processedAt);
+    }
+
+    public ProcessedOrder(Long orderId, String state, Instant processedAt) {
         this.orderId = orderId;
+        this.state = state;
         this.processedAt = processedAt;
     }
 
@@ -31,5 +39,13 @@ public class ProcessedOrder {
 
     public Instant getProcessedAt() {
         return processedAt;
+    }
+
+    public String getState() {
+        return state;
+    }
+
+    public void setState(String state) {
+        this.state = state;
     }
 }
