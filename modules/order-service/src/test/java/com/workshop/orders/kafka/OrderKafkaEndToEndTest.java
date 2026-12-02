@@ -178,6 +178,23 @@ class OrderKafkaEndToEndTest {
     }
 
     @Test
+    void shouldSendMalformedInventoryEventToDlt() throws Exception {
+        Long orderId = 999_999L;
+
+        cancelledTemplate.send(
+                "inventory.cancelled",
+                orderId.toString(),
+                new InventoryCancelledEvent(null, Instant.now())).get();
+
+        ConsumerRecord<String, InventoryCancelledEvent> dlt = consumeNext(
+                "inventory.cancelled.DLT", InventoryCancelledEvent.class, orderId, 15);
+
+        assertThat(dlt).isNotNull();
+        assertThat(dlt.key()).isEqualTo(orderId.toString());
+        assertThat(dlt.value().orderId()).isNull();
+    }
+
+    @Test
     void shouldCancelConfirmedOrderAndPublishCancelledEvent() throws Exception {
         Long orderId = createDraft("cancelacion@ejemplo.com");
         replaceLines(orderId, List.of(new CreateOrderItemRequest("P1", 2)));
@@ -286,7 +303,8 @@ class OrderKafkaEndToEndTest {
         props.put("spring.json.trusted.packages", "com.workshop.orders");
         props.put("spring.json.type.mapping",
                 "OrderCreated:com.workshop.orders.application.OrderCreatedEvent,"
-                        + "OrderCancelled:com.workshop.orders.application.OrderCancelledEvent");
+                        + "OrderCancelled:com.workshop.orders.application.OrderCancelledEvent,"
+                        + "InventoryCancelled:com.workshop.orders.application.InventoryCancelledEvent");
         props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
 
         try (KafkaConsumer<String, T> consumer = new KafkaConsumer<>(props)) {
