@@ -32,6 +32,17 @@ Workshop práctico de aprendizaje guiado para desarrollar backend empresarial co
 9. OpenShift
 10. CI/CD e integración final
 
+### Decisiones de diseño
+
+- **Outbox + Saga:** evitan eventos huérfanos entre la base de datos y Kafka. La publicación es at-least-once y los consumidores son idempotentes; si el relay agota reintentos, deja una fila `FAILED` para revisión.
+- **Reintentos y timeouts:** los consumidores reintentan 3 veces con backoff 1s/2s/4s y van a `<topic>.DLT` si no pueden procesar. Los timeouts de Hikari y Kafka están alineados para no declarar un fallo antes de agotar el presupuesto real.
+- **Sin circuit breaker:** no hay llamadas HTTP entre los servicios; ambos hablan por Kafka. Añadirlo ahora sería complejidad sin caso de uso.
+- **Sin bulkhead:** no existe un pool compartido entre dependencias que justifique aislarlo.
+- **Sin rate limiting:** no hay evidencia de saturación ni un límite de negocio definido. Se añadiría solo con un escenario concreto.
+- **Sin fallback adicional:** el flujo asíncrono ya degrada mediante estados (`PENDING`, `CANCELLING`, `CANCELLED_UNNOTIFIED`).
+
+La prioridad es no introducir mecanismos “por moda”: cada uno debe resolver un problema real del flujo.
+
 ### Tecnologías
 
 ![Java 21](https://img.shields.io/badge/Java-21-orange?style=for-the-badge&logo=openjdk)
@@ -103,6 +114,17 @@ Practical guided-learning workshop to develop enterprise backend with Java, Spri
 8. Docker and Kubernetes
 9. OpenShift
 10. CI/CD and final integration
+
+### Design decisions
+
+- **Outbox + Saga:** prevent orphan events between the database and Kafka. Publishing is at-least-once and consumers are idempotent; if the relay exhausts retries, it leaves a `FAILED` row for review.
+- **Retries and timeouts:** consumers retry 3 times with 1s/2s/4s backoff and go to `<topic>.DLT` when processing fails. Hikari and Kafka timeouts are aligned so a failure is not declared before the real budget is exhausted.
+- **No circuit breaker:** there are no HTTP calls between services; both communicate through Kafka. Adding one now would be complexity without a use case.
+- **No bulkhead:** there is no shared pool across dependencies that justifies isolation.
+- **No rate limiting:** there is no evidence of saturation or a defined business limit. It would only be added with a concrete scenario.
+- **No extra fallback:** the asynchronous flow already degrades through states (`PENDING`, `CANCELLING`, `CANCELLED_UNNOTIFIED`).
+
+The priority is not to add mechanisms “for the sake of it”: each one must solve a real problem in the flow.
 
 ### Technologies
 
