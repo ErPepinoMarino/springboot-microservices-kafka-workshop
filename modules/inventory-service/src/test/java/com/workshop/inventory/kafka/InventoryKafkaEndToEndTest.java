@@ -151,6 +151,23 @@ class InventoryKafkaEndToEndTest {
     }
 
     @Test
+    void shouldSendNonRetryableCancellationToDlt() throws Exception {
+        Long orderId = ORDER_IDS.incrementAndGet();
+
+        orderCancelledTemplate.send(
+                "orders.cancelled",
+                orderId.toString(),
+                new OrderCancelledEvent(null, Instant.now())).get();
+
+        ConsumerRecord<String, OrderCancelledEvent> dlt = consumeNext(
+                "orders.cancelled.DLT", OrderCancelledEvent.class, orderId, 10);
+
+        assertThat(dlt).isNotNull();
+        assertThat(dlt.key()).isEqualTo(orderId.toString());
+        assertThat(dlt.value().orderId()).isNull();
+    }
+
+    @Test
     void shouldCancelOrderBeforeReservationWithoutTouchingStock() throws Exception {
         Long orderId = ORDER_IDS.incrementAndGet();
 
@@ -322,7 +339,8 @@ class InventoryKafkaEndToEndTest {
         props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, org.springframework.kafka.support.serializer.JacksonJsonDeserializer.class.getName());
         props.put("spring.json.trusted.packages", "com.workshop.inventory.application");
         props.put("spring.json.type.mapping",
-                "InventoryReserved:com.workshop.inventory.application.InventoryReservedEvent,"
+                "OrderCancelled:com.workshop.inventory.application.OrderCancelledEvent,"
+                        + "InventoryReserved:com.workshop.inventory.application.InventoryReservedEvent,"
                         + "InventoryRejected:com.workshop.inventory.application.InventoryRejectedEvent,"
                         + "InventoryCancelled:com.workshop.inventory.application.InventoryCancelledEvent");
         props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
