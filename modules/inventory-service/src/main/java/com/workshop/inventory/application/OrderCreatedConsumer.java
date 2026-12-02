@@ -2,6 +2,7 @@ package com.workshop.inventory.application;
 
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class OrderCreatedConsumer {
@@ -28,8 +29,12 @@ public class OrderCreatedConsumer {
             if (inventoryService.reserveOrder(request)) {
                 eventProducer.sendReserved(event.orderId());
             }
-        } catch (Exception ex) {
-            eventProducer.sendRejected(event.orderId(), ex.getMessage());
+        } catch (ResponseStatusException ex) {
+            if (!ex.getStatusCode().is4xxClientError()) {
+                throw ex;
+            }
+            String reason = ex.getReason() != null ? ex.getReason() : ex.getMessage();
+            eventProducer.sendRejected(event.orderId(), reason);
         }
     }
 }
