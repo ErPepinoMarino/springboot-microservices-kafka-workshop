@@ -40,6 +40,7 @@ Workshop práctico de aprendizaje guiado para desarrollar backend empresarial co
 - **Sin bulkhead:** no existe un pool compartido entre dependencias que justifique aislarlo.
 - **Sin rate limiting:** no hay evidencia de saturación ni un límite de negocio definido. Se añadiría solo con un escenario concreto.
 - **Sin fallback adicional:** el flujo asíncrono ya degrada mediante estados (`PENDING`, `CANCELLING`, `CANCELLED_UNNOTIFIED`).
+- **Sin herramientas de observabilidad de más:** no incluimos Loki, ELK, Datadog ni New Relic mientras no exista una necesidad concreta. El plan no las exige y añadirlas sin un caso de uso sería la misma complejidad innecesaria que añadir Resilience4j sin una llamada HTTP.
 
 La prioridad es no introducir mecanismos “por moda”: cada uno debe resolver un problema real del flujo.
 
@@ -123,6 +124,7 @@ Practical guided-learning workshop to develop enterprise backend with Java, Spri
 - **No bulkhead:** there is no shared pool across dependencies that justifies isolation.
 - **No rate limiting:** there is no evidence of saturation or a defined business limit. It would only be added with a concrete scenario.
 - **No extra fallback:** the asynchronous flow already degrades through states (`PENDING`, `CANCELLING`, `CANCELLED_UNNOTIFIED`).
+- **No unnecessary observability tooling:** we do not include Loki, ELK, Datadog or New Relic unless a concrete need appears. The plan does not require them, and adding them without a use case would be the same unnecessary complexity as adding Resilience4j without an HTTP call.
 
 The priority is not to add mechanisms “for the sake of it”: each one must solve a real problem in the flow.
 
