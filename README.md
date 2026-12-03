@@ -82,7 +82,10 @@ La prioridad es no introducir mecanismos “por moda”: cada uno debe resolver 
 Swagger: `http://localhost:8080/swagger-ui.html` y
 `http://localhost:8081/swagger-ui.html`. Autenticación básica: `user` /
 `password`. El compose crea `workshop` y `workshop_inventory`, y Kafka en
-`9092`.
+`9092`. Prometheus: `http://localhost:9090`; scrapea
+`/actuator/prometheus` con `user` / `password`. Grafana:
+`http://localhost:3000`, usuario `admin`, contraseña `admin`; Prometheus
+ya está provisionado como datasource.
 
 ### Nota
 
@@ -166,6 +169,9 @@ The priority is not to add mechanisms “for the sake of it”: each one must so
 Swagger: `http://localhost:8080/swagger-ui.html` and
 `http://localhost:8081/swagger-ui.html`. Basic auth: `user` / `password`.
 Compose creates `workshop` and `workshop_inventory`, and Kafka on `9092`.
+Prometheus: `http://localhost:9090`; it scrapes `/actuator/prometheus`
+with `user` / `password`. Grafana: `http://localhost:3000`, user `admin`,
+password `admin`; Prometheus is already provisioned as a datasource.
 
 ### Note
 
