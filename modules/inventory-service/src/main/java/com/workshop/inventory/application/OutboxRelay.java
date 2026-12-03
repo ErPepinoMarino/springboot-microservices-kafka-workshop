@@ -3,6 +3,7 @@ package com.workshop.inventory.application;
 import com.workshop.inventory.domain.OutboxEvent;
 import com.workshop.inventory.domain.OutboxEventRepository;
 import com.workshop.inventory.domain.ProcessedOrderRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.time.Instant;
@@ -40,6 +41,7 @@ public class OutboxRelay {
     private final ProcessedOrderRepository processedOrderRepository;
     private final KafkaTemplate<Object, Object> kafkaTemplate;
     private final ObjectMapper objectMapper;
+    private final MeterRegistry meterRegistry;
     private final TransactionTemplate transactionTemplate;
     private final int batchSize;
     private final int maxAttempts;
@@ -52,6 +54,7 @@ public class OutboxRelay {
             ProcessedOrderRepository processedOrderRepository,
             KafkaTemplate<Object, Object> kafkaTemplate,
             ObjectMapper objectMapper,
+            MeterRegistry meterRegistry,
             PlatformTransactionManager transactionManager,
             @Value("${outbox.relay.batch-size:50}") int batchSize,
             @Value("${outbox.relay.max-attempts:8}") int maxAttempts,
@@ -61,6 +64,7 @@ public class OutboxRelay {
         this.processedOrderRepository = processedOrderRepository;
         this.kafkaTemplate = kafkaTemplate;
         this.objectMapper = objectMapper;
+        this.meterRegistry = meterRegistry;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.batchSize = batchSize;
         this.maxAttempts = maxAttempts;
@@ -128,6 +132,7 @@ public class OutboxRelay {
         }
 
         markProcessed(event);
+        meterRegistry.counter("outbox.published", "event_type", event.getEventType()).increment();
     }
 
     private void markProcessed(OutboxEvent event) {
@@ -164,6 +169,11 @@ public class OutboxRelay {
         }
 
         transactionTemplate.executeWithoutResult(status -> outboxEventRepository.save(event));
+
+        meterRegistry.counter("outbox.publish.failures", "event_type", event.getEventType()).increment();
+        if (attempts >= maxAttempts) {
+            meterRegistry.counter("outbox.failed", "event_type", event.getEventType()).increment();
+        }
     }
 
     private Duration backoffFor(int attempts) {

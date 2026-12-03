@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import com.workshop.orders.domain.OutboxEvent;
 import com.workshop.orders.domain.OutboxEventRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -42,16 +43,19 @@ class OutboxRelayTest {
     private TransactionStatus transactionStatus;
 
     private OutboxRelay relay;
+    private SimpleMeterRegistry meterRegistry;
 
     @BeforeEach
     void setUp() {
         when(transactionManager.getTransaction(any(TransactionDefinition.class)))
                 .thenReturn(transactionStatus);
 
+        meterRegistry = new SimpleMeterRegistry();
         relay = new OutboxRelay(
                 outboxEventRepository,
                 kafkaTemplate,
                 objectMapper,
+                meterRegistry,
                 transactionManager,
                 50,
                 8,
@@ -75,6 +79,8 @@ class OutboxRelayTest {
 
         assertThat(event.getProcessedAt()).isNotNull();
         assertThat(event.getAttempts()).isZero();
+        assertThat(meterRegistry.counter("outbox.published", "event_type", "OrderCreated").count())
+                .isEqualTo(1.0);
         verify(outboxEventRepository).save(event);
     }
 
@@ -97,6 +103,10 @@ class OutboxRelayTest {
         assertThat(event.getFailedAt()).isNull();
         assertThat(event.getNextAttemptAt()).isAfterOrEqualTo(before.plusSeconds(10));
         assertThat(event.getLastError()).contains("broker down");
+        assertThat(meterRegistry.counter("outbox.publish.failures", "event_type", "OrderCreated").count())
+                .isEqualTo(1.0);
+        assertThat(meterRegistry.counter("outbox.failed", "event_type", "OrderCreated").count())
+                .isZero();
         verify(outboxEventRepository).save(event);
     }
 
@@ -136,6 +146,10 @@ class OutboxRelayTest {
         assertThat(event.getAttempts()).isEqualTo(8);
         assertThat(event.getFailedAt()).isNotNull();
         assertThat(event.getLastError()).contains("broker down");
+        assertThat(meterRegistry.counter("outbox.publish.failures", "event_type", "OrderCreated").count())
+                .isEqualTo(1.0);
+        assertThat(meterRegistry.counter("outbox.failed", "event_type", "OrderCreated").count())
+                .isEqualTo(1.0);
         verify(outboxEventRepository).save(event);
     }
 
