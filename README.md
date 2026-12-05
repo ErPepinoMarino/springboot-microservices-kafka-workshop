@@ -95,9 +95,14 @@ provisiona desde `docker/grafana/provisioning/dashboards`.
     .\scripts\traffic.ps1
     ```
 
-    Por defecto crea 20 pedidos, cancela 1 de cada 5 y provoca un rechazo
-    de inventario 1 de cada 7. Parámetros: `-Iterations`, `-DelayMs`,
-    `-CancelEvery`, `-RejectEvery`.
+    Por defecto se ejecuta hasta `Ctrl+C`: genera pedidos aleatorios,
+    cancela con probabilidad, provoca rechazos, simula entradas/salidas de
+    stock y repone cuando el stock llega al mínimo. Los límites se ajustan
+    con `-Iterations` (0 = infinito), `-MinDelayMs`, `-MaxDelayMs`,
+    `-BurstProbability`, `-CancelProbability`, `-RejectProbability`,
+    `-DrainProbability`, `-MinQuantity`, `-MaxQuantity`,
+    `-StockLowWatermark`, `-StockHighWatermark`, `-RestockMin` y
+    `-RestockMax`.
 
 ### Nota
 
@@ -193,9 +198,14 @@ provisioned from `docker/grafana/provisioning/dashboards`.
     .\scripts\traffic.ps1
     ```
 
-    By default it creates 20 orders, cancels 1 in 5 and triggers an
-    inventory rejection 1 in 7. Parameters: `-Iterations`, `-DelayMs`,
-    `-CancelEvery`, `-RejectEvery`.
+    By default it runs until `Ctrl+C`: it creates random orders, cancels
+    with a probability, triggers rejections, simulates stock in/out and
+    replenishes when stock reaches the low watermark. Limits are adjusted
+    with `-Iterations` (0 = infinite), `-MinDelayMs`, `-MaxDelayMs`,
+    `-BurstProbability`, `-CancelProbability`, `-RejectProbability`,
+    `-DrainProbability`, `-MinQuantity`, `-MaxQuantity`,
+    `-StockLowWatermark`, `-StockHighWatermark`, `-RestockMin` and
+    `-RestockMax`.
 
 ### Note
 
