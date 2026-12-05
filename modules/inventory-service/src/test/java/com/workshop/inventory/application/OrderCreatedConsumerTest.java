@@ -1,11 +1,13 @@
 package com.workshop.inventory.application;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,10 +29,12 @@ class OrderCreatedConsumerTest {
     private InventoryEventProducer eventProducer;
 
     private OrderCreatedConsumer consumer;
+    private SimpleMeterRegistry meterRegistry;
 
     @BeforeEach
     void setUp() {
-        consumer = new OrderCreatedConsumer(inventoryService, eventProducer);
+        meterRegistry = new SimpleMeterRegistry();
+        consumer = new OrderCreatedConsumer(inventoryService, eventProducer, meterRegistry);
     }
 
     @Test
@@ -43,6 +47,7 @@ class OrderCreatedConsumerTest {
         consumer.consume(event);
 
         verify(eventProducer).sendRejected(event.orderId(), "Stock insuficiente");
+        assertThat(meterRegistry.counter("inventory.rejected").count()).isEqualTo(1.0);
     }
 
     @Test

@@ -4,6 +4,7 @@ import com.workshop.orders.domain.Order;
 import com.workshop.orders.domain.OrderItem;
 import com.workshop.orders.domain.OrderItemRepository;
 import com.workshop.orders.domain.OrderRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityNotFoundException;
 import java.time.Instant;
 import java.util.LinkedHashSet;
@@ -20,14 +21,17 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
     private final OutboxWriter outboxWriter;
+    private final MeterRegistry meterRegistry;
 
     public OrderService(
             OrderRepository orderRepository,
             OrderItemRepository orderItemRepository,
-            OutboxWriter outboxWriter) {
+            OutboxWriter outboxWriter,
+            MeterRegistry meterRegistry) {
         this.orderRepository = orderRepository;
         this.orderItemRepository = orderItemRepository;
         this.outboxWriter = outboxWriter;
+        this.meterRegistry = meterRegistry;
     }
 
     @Transactional
@@ -79,6 +83,7 @@ public class OrderService {
                 lines);
 
         outboxWriter.recordOrderCreated(order.getId(), event);
+        meterRegistry.counter("orders.submitted").increment();
 
         return order;
     }
@@ -99,6 +104,7 @@ public class OrderService {
         outboxWriter.recordOrderCancelled(
                 order.getId(),
                 new OrderCancelledEvent(order.getId(), Instant.now()));
+        meterRegistry.counter("orders.cancelled").increment();
 
         return order;
     }

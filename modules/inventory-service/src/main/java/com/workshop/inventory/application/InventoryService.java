@@ -6,6 +6,7 @@ import com.workshop.inventory.domain.Stock;
 import com.workshop.inventory.domain.StockMovement;
 import com.workshop.inventory.domain.StockMovementRepository;
 import com.workshop.inventory.domain.StockRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -31,17 +32,20 @@ public class InventoryService {
     private final StockMovementRepository stockMovementRepository;
     private final ProcessedOrderRepository processedOrderRepository;
     private final OutboxWriter outboxWriter;
+    private final MeterRegistry meterRegistry;
     private final int maxStockQuantity;
 
     public InventoryService(StockRepository stockRepository,
                             StockMovementRepository stockMovementRepository,
                             ProcessedOrderRepository processedOrderRepository,
                             OutboxWriter outboxWriter,
+                            MeterRegistry meterRegistry,
                             @Value("${inventory.stock.max-quantity}") int maxStockQuantity) {
         this.stockRepository = stockRepository;
         this.stockMovementRepository = stockMovementRepository;
         this.processedOrderRepository = processedOrderRepository;
         this.outboxWriter = outboxWriter;
+        this.meterRegistry = meterRegistry;
         this.maxStockQuantity = maxStockQuantity;
     }
 
@@ -179,6 +183,7 @@ public class InventoryService {
         }
 
         log.info("Stock reservado para el pedido {}: {} líneas", orderId, lines.size());
+        meterRegistry.counter("inventory.reserved").increment();
         return true;
     }
 
@@ -191,6 +196,7 @@ public class InventoryService {
         if (processedOrderRepository.insertIfAbsent(orderId, "CANCELLED_UNNOTIFIED") == 1) {
             outboxWriter.recordInventoryCancelled(
                     orderId, new InventoryCancelledEvent(orderId, Instant.now()));
+            meterRegistry.counter("inventory.cancelled").increment();
             return;
         }
 
@@ -207,6 +213,7 @@ public class InventoryService {
         processedOrderRepository.save(state);
         outboxWriter.recordInventoryCancelled(
                 orderId, new InventoryCancelledEvent(orderId, Instant.now()));
+        meterRegistry.counter("inventory.cancelled").increment();
     }
 
     private void releaseReservedStock(Long orderId) {

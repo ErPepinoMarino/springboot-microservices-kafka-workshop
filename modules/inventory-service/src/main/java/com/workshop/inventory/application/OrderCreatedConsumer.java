@@ -1,5 +1,6 @@
 package com.workshop.inventory.application;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -9,11 +10,14 @@ public class OrderCreatedConsumer {
 
     private final InventoryService inventoryService;
     private final InventoryEventProducer eventProducer;
+    private final MeterRegistry meterRegistry;
 
     public OrderCreatedConsumer(InventoryService inventoryService,
-                                InventoryEventProducer eventProducer) {
+                                InventoryEventProducer eventProducer,
+                                MeterRegistry meterRegistry) {
         this.inventoryService = inventoryService;
         this.eventProducer = eventProducer;
+        this.meterRegistry = meterRegistry;
     }
 
     @KafkaListener(topics = "orders.created", groupId = "inventory-service")
@@ -35,6 +39,7 @@ public class OrderCreatedConsumer {
             }
             String reason = ex.getReason() != null ? ex.getReason() : ex.getMessage();
             eventProducer.sendRejected(event.orderId(), reason);
+            meterRegistry.counter("inventory.rejected").increment();
         }
     }
 }
