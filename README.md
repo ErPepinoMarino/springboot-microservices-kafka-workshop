@@ -89,6 +89,16 @@ ya está provisionado como datasource. Las credenciales locales viven en
 `.env`; `.env.example` es la plantilla versionada. El dashboard se
 provisiona desde `docker/grafana/provisioning/dashboards`.
 
+4.  Tráfico de prueba, con los servicios arrancados:
+
+    ```powershell
+    .\scripts\traffic.ps1
+    ```
+
+    Por defecto crea 20 pedidos, cancela 1 de cada 5 y provoca un rechazo
+    de inventario 1 de cada 7. Parámetros: `-Iterations`, `-DelayMs`,
+    `-CancelEvery`, `-RejectEvery`.
+
 ### Nota
 
 Este repositorio es un workshop de aprendizaje. El código evoluciona de forma incremental.
@@ -176,6 +186,16 @@ with `user` / `password`. Grafana: `http://localhost:3000`, user `admin`,
 password `admin`; Prometheus is already provisioned as a datasource. Local credentials live
 in `.env`; `.env.example` is the versioned template. The dashboard is
 provisioned from `docker/grafana/provisioning/dashboards`.
+
+4.  Test traffic, with the services running:
+
+    ```powershell
+    .\scripts\traffic.ps1
+    ```
+
+    By default it creates 20 orders, cancels 1 in 5 and triggers an
+    inventory rejection 1 in 7. Parameters: `-Iterations`, `-DelayMs`,
+    `-CancelEvery`, `-RejectEvery`.
 
 ### Note
 
