@@ -247,6 +247,25 @@ class OrderControllerIntegrationTest {
                 assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         }
 
+        @Test
+        void shouldGenerateServerSideCorrelationId() {
+                HttpHeaders headers = new HttpHeaders();
+                headers.set("X-Correlation-ID", "corr-123");
+
+                ResponseEntity<String> response = restTemplate
+                        .withBasicAuth("user", "password")
+                        .exchange(
+                                "/orders/1",
+                                HttpMethod.GET,
+                                new HttpEntity<>(headers),
+                                String.class
+                        );
+
+                String correlationId = response.getHeaders().getFirst("X-Correlation-ID");
+                assertThat(correlationId).isNotBlank().isNotEqualTo("corr-123");
+                assertThat(java.util.UUID.fromString(correlationId)).isNotNull();
+        }
+
         private Long createDraft(String email) {
                 ResponseEntity<Order> response = restTemplate
                         .withBasicAuth("user", "password")
