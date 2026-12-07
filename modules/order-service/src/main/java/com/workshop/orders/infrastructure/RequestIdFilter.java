@@ -1,4 +1,4 @@
-package com.workshop.inventory.infrastructure;
+package com.workshop.orders.infrastructure;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -14,10 +14,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
-public class CorrelationIdFilter extends OncePerRequestFilter {
+public class RequestIdFilter extends OncePerRequestFilter {
 
-    public static final String HEADER = "X-Correlation-ID";
-    public static final String MDC_KEY = "correlationId";
+    public static final String HEADER = "X-Request-ID";
+    public static final String MDC_KEY = "requestId";
 
     @Override
     protected void doFilterInternal(
@@ -25,10 +25,10 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain) throws ServletException, IOException {
 
-        String correlationId = UUID.randomUUID().toString();
+        String requestId = UUID.randomUUID().toString();
 
-        MDC.put(MDC_KEY, correlationId);
-        response.setHeader(HEADER, correlationId);
+        MDC.put(MDC_KEY, requestId);
+        response.setHeader(HEADER, requestId);
         try {
             filterChain.doFilter(request, response);
         } finally {

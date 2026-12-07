@@ -9,37 +9,37 @@ import org.slf4j.MDC;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-class CorrelationIdFilterTest {
+class RequestIdFilterTest {
 
-    private final CorrelationIdFilter filter = new CorrelationIdFilter();
+    private final RequestIdFilter filter = new RequestIdFilter();
 
     @Test
-    void generatesCorrelationIdWhenHeaderIsMissing() throws Exception {
+    void generatesRequestIdWhenHeaderIsMissing() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();
         AtomicReference<String> duringRequest = new AtomicReference<>();
 
         filter.doFilter(request, response, (req, res) ->
-                duringRequest.set(MDC.get(CorrelationIdFilter.MDC_KEY)));
+                duringRequest.set(MDC.get(RequestIdFilter.MDC_KEY)));
 
         assertThat(UUID.fromString(duringRequest.get())).isNotNull();
-        assertThat(response.getHeader(CorrelationIdFilter.HEADER)).isEqualTo(duringRequest.get());
-        assertThat(MDC.get(CorrelationIdFilter.MDC_KEY)).isNull();
+        assertThat(response.getHeader(RequestIdFilter.HEADER)).isEqualTo(duringRequest.get());
+        assertThat(MDC.get(RequestIdFilter.MDC_KEY)).isNull();
     }
 
     @Test
-    void ignoresIncomingCorrelationId() throws Exception {
+    void ignoresIncomingRequestId() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest();
-        request.addHeader(CorrelationIdFilter.HEADER, "corr-123");
+        request.addHeader(RequestIdFilter.HEADER, "request-123");
         MockHttpServletResponse response = new MockHttpServletResponse();
         AtomicReference<String> duringRequest = new AtomicReference<>();
 
         filter.doFilter(request, response, (req, res) ->
-                duringRequest.set(MDC.get(CorrelationIdFilter.MDC_KEY)));
+                duringRequest.set(MDC.get(RequestIdFilter.MDC_KEY)));
 
         assertThat(UUID.fromString(duringRequest.get())).isNotNull();
-        assertThat(duringRequest.get()).isNotEqualTo("corr-123");
-        assertThat(response.getHeader(CorrelationIdFilter.HEADER)).isEqualTo(duringRequest.get());
-        assertThat(MDC.get(CorrelationIdFilter.MDC_KEY)).isNull();
+        assertThat(duringRequest.get()).isNotEqualTo("request-123");
+        assertThat(response.getHeader(RequestIdFilter.HEADER)).isEqualTo(duringRequest.get());
+        assertThat(MDC.get(RequestIdFilter.MDC_KEY)).isNull();
     }
 }

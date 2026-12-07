@@ -248,9 +248,9 @@ class OrderControllerIntegrationTest {
         }
 
         @Test
-        void shouldGenerateServerSideCorrelationId() {
+        void shouldGenerateServerSideRequestId() {
                 HttpHeaders headers = new HttpHeaders();
-                headers.set("X-Correlation-ID", "corr-123");
+                headers.set("X-Request-ID", "request-123");
 
                 ResponseEntity<String> response = restTemplate
                         .withBasicAuth("user", "password")
@@ -261,9 +261,9 @@ class OrderControllerIntegrationTest {
                                 String.class
                         );
 
-                String correlationId = response.getHeaders().getFirst("X-Correlation-ID");
-                assertThat(correlationId).isNotBlank().isNotEqualTo("corr-123");
-                assertThat(java.util.UUID.fromString(correlationId)).isNotNull();
+                String requestId = response.getHeaders().getFirst("X-Request-ID");
+                assertThat(requestId).isNotBlank().isNotEqualTo("request-123");
+                assertThat(java.util.UUID.fromString(requestId)).isNotNull();
         }
 
         private Long createDraft(String email) {
