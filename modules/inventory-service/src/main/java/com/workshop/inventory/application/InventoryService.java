@@ -219,7 +219,9 @@ public class InventoryService {
     private void releaseReservedStock(Long orderId) {
         Map<String, Integer> quantities = new HashMap<>();
         for (StockMovement movement : stockMovementRepository.findByOrderIdAndMovementType(orderId, "salida")) {
-            quantities.merge(movement.getProductId(), movement.getQuantity(), Integer::sum);
+            Integer current = quantities.get(movement.getProductId());
+            quantities.put(movement.getProductId(),
+                    current == null ? movement.getQuantity() : current + movement.getQuantity());
         }
 
         List<String> products = quantities.keySet().stream().sorted().toList();

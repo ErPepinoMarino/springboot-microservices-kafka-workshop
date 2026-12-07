@@ -2,7 +2,6 @@ package com.workshop.inventory;
 
 import com.workshop.inventory.application.InventoryService;
 import com.workshop.inventory.application.ReserveOrderRequest;
-import com.workshop.inventory.domain.Stock;
 import java.sql.Connection;
 import java.sql.Statement;
 import java.util.Arrays;
@@ -228,7 +227,7 @@ class InventoryServiceApplicationTests {
     @Test
     void shouldListAvailableStock() {
         assertThat(inventoryService.listStock())
-                .extracting(Stock::getProductId)
+                .extracting(stock -> stock.getProductId())
                 .containsExactlyInAnyOrder("P1", "P2");
     }
 

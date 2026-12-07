@@ -76,7 +76,10 @@ class OrderControllerIntegrationTest {
                 assertThat(first.getBody()).contains("CANCELLING");
                 assertThat(second.getStatusCode()).isEqualTo(HttpStatus.OK);
                 assertThat(second.getBody()).contains("CANCELLING");
-                assertThat(cancelledOutboxOf(orderId)).hasSize(1);
+                assertThat(cancelledOutboxOf(orderId))
+                        .hasSize(1)
+                        .allMatch(event -> event.getTraceparent() != null
+                                && event.getTraceparent().startsWith("00-"));
         }
 
         @Test

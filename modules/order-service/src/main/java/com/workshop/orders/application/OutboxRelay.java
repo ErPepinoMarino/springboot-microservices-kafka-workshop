@@ -3,10 +3,15 @@ package com.workshop.orders.application;
 import com.workshop.orders.domain.OutboxEvent;
 import com.workshop.orders.domain.OutboxEventRepository;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.tracing.Span;
+import io.micrometer.tracing.Tracer;
+import io.micrometer.tracing.propagation.Propagator;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,6 +46,8 @@ public class OutboxRelay {
     private final KafkaTemplate<Object, Object> kafkaTemplate;
     private final ObjectMapper objectMapper;
     private final MeterRegistry meterRegistry;
+    private final Tracer tracer;
+    private final Propagator propagator;
     private final TransactionTemplate transactionTemplate;
     private final int batchSize;
     private final int maxAttempts;
@@ -53,6 +60,8 @@ public class OutboxRelay {
             KafkaTemplate<Object, Object> kafkaTemplate,
             ObjectMapper objectMapper,
             MeterRegistry meterRegistry,
+            Tracer tracer,
+            Propagator propagator,
             PlatformTransactionManager transactionManager,
             @Value("${outbox.relay.batch-size:50}") int batchSize,
             @Value("${outbox.relay.max-attempts:8}") int maxAttempts,
@@ -62,6 +71,8 @@ public class OutboxRelay {
         this.kafkaTemplate = kafkaTemplate;
         this.objectMapper = objectMapper;
         this.meterRegistry = meterRegistry;
+        this.tracer = tracer;
+        this.propagator = propagator;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.batchSize = batchSize;
         this.maxAttempts = maxAttempts;
@@ -105,35 +116,54 @@ public class OutboxRelay {
     }
 
     private void publish(OutboxEvent event) {
-        try {
-            Object payload;
-            String topic;
-            switch (event.getEventType()) {
-                case "OrderCreated" -> {
-                    payload = objectMapper.readValue(event.getOrderPayload(), OrderCreatedEvent.class);
-                    topic = ORDERS_CREATED_TOPIC;
+        Span span = startPublishSpan(event);
+        try (Tracer.SpanInScope ignored = tracer.withSpan(span)) {
+            try {
+                Object payload;
+                String topic;
+                switch (event.getEventType()) {
+                    case "OrderCreated" -> {
+                        payload = objectMapper.readValue(event.getOrderPayload(), OrderCreatedEvent.class);
+                        topic = ORDERS_CREATED_TOPIC;
+                    }
+                    case "OrderCancelled" -> {
+                        payload = objectMapper.readValue(event.getOrderPayload(), OrderCancelledEvent.class);
+                        topic = "orders.cancelled";
+                    }
+                    default -> throw new IllegalStateException(
+                            "Tipo de evento outbox desconocido: " + event.getEventType());
                 }
-                case "OrderCancelled" -> {
-                    payload = objectMapper.readValue(event.getOrderPayload(), OrderCancelledEvent.class);
-                    topic = "orders.cancelled";
-                }
-                default -> throw new IllegalStateException(
-                        "Tipo de evento outbox desconocido: " + event.getEventType());
+
+                kafkaTemplate.send(topic, event.getOrderId().toString(), payload)
+                        .get(ackTimeoutMs, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                span.error(ex);
+                recordFailure(event, ex);
+                return;
+            } catch (Exception ex) {
+                span.error(ex);
+                recordFailure(event, ex);
+                return;
             }
 
-            kafkaTemplate.send(topic, event.getOrderId().toString(), payload)
-                    .get(ackTimeoutMs, TimeUnit.MILLISECONDS);
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
-            recordFailure(event, ex);
-            return;
-        } catch (Exception ex) {
-            recordFailure(event, ex);
-            return;
+            markProcessed(event);
+            meterRegistry.counter("outbox.published", "event_type", event.getEventType()).increment();
+        } finally {
+            span.end();
         }
+    }
 
-        markProcessed(event);
-        meterRegistry.counter("outbox.published", "event_type", event.getEventType()).increment();
+    private Span startPublishSpan(OutboxEvent event) {
+        Map<String, String> carrier = new HashMap<>();
+        if (event.getTraceparent() != null) {
+            carrier.put("traceparent", event.getTraceparent());
+        }
+        return propagator.extract(carrier, (map, key) -> map.get(key))
+                .name("outbox.publish")
+                .tag("messaging.system", "kafka")
+                .tag("outbox.event_id", String.valueOf(event.getId()))
+                .start();
     }
 
     private void markProcessed(OutboxEvent event) {

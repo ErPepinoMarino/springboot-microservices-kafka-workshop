@@ -1,0 +1,2 @@
+ALTER TABLE outbox
+    ADD COLUMN traceparent VARCHAR(128) NULL;

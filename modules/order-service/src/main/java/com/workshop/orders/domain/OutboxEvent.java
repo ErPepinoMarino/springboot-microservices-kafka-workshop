@@ -28,6 +28,9 @@ public class OutboxEvent {
     @Column(name = "order_payload", nullable = false)
     private String orderPayload;
 
+    @Column(name = "traceparent", length = 128)
+    private String traceparent;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -63,9 +66,20 @@ public class OutboxEvent {
             String orderPayload,
             Instant createdAt,
             Instant nextAttemptAt) {
+        this(orderId, eventType, orderPayload, null, createdAt, nextAttemptAt);
+    }
+
+    public OutboxEvent(
+            Long orderId,
+            String eventType,
+            String orderPayload,
+            String traceparent,
+            Instant createdAt,
+            Instant nextAttemptAt) {
         this.orderId = orderId;
         this.eventType = eventType;
         this.orderPayload = orderPayload;
+        this.traceparent = traceparent;
         this.createdAt = createdAt;
         this.nextAttemptAt = nextAttemptAt;
     }
@@ -100,6 +114,14 @@ public class OutboxEvent {
 
     public void setOrderPayload(String orderPayload) {
         this.orderPayload = orderPayload;
+    }
+
+    public String getTraceparent() {
+        return traceparent;
+    }
+
+    public void setTraceparent(String traceparent) {
+        this.traceparent = traceparent;
     }
 
     public Instant getCreatedAt() {

@@ -9,6 +9,8 @@ import static org.mockito.Mockito.when;
 import com.workshop.orders.domain.OutboxEvent;
 import com.workshop.orders.domain.OutboxEventRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.micrometer.tracing.Tracer;
+import io.micrometer.tracing.propagation.Propagator;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -56,6 +58,8 @@ class OutboxRelayTest {
                 kafkaTemplate,
                 objectMapper,
                 meterRegistry,
+                Tracer.NOOP,
+                Propagator.NOOP,
                 transactionManager,
                 50,
                 8,
