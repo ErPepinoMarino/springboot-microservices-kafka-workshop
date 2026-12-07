@@ -85,9 +85,17 @@ Swagger: `http://localhost:8080/swagger-ui.html` y
 `9092`. Prometheus: `http://localhost:9090`; scrapea
 `/actuator/prometheus` con `user` / `password`. Grafana:
 `http://localhost:3000`, usuario `admin`, contraseña `admin`; Prometheus
-ya está provisionado como datasource. Las credenciales locales viven en
-`.env`; `.env.example` es la plantilla versionada. El dashboard se
-provisiona desde `docker/grafana/provisioning/dashboards`.
+y Tempo están provisionados como datasources. Las credenciales locales
+viven en `.env`; `.env.example` es la plantilla versionada. El dashboard
+se provisiona desde `docker/grafana/provisioning/dashboards`.
+
+Las trazas se consultan en **Grafana -> Explore -> Tempo**. Para buscar
+una petición concreta, usa el `traceId` que aparece en los logs ECS o
+busca por `service.name`. Los logs incluyen `requestId` por petición y
+`traceId`/`spanId`; el `traceparent` W3C se conserva en el outbox y viaja
+por las cabeceras de Kafka, por lo que una petición puede seguirse de
+Order a Inventory. En el workshop el muestreo es del 100%; Tempo usa
+almacenamiento local. No se añaden Loki, ELK, Datadog ni New Relic.
 
 4.  Tráfico de prueba, con los servicios arrancados:
 
@@ -188,9 +196,18 @@ Swagger: `http://localhost:8080/swagger-ui.html` and
 Compose creates `workshop` and `workshop_inventory`, and Kafka on `9092`.
 Prometheus: `http://localhost:9090`; it scrapes `/actuator/prometheus`
 with `user` / `password`. Grafana: `http://localhost:3000`, user `admin`,
-password `admin`; Prometheus is already provisioned as a datasource. Local credentials live
-in `.env`; `.env.example` is the versioned template. The dashboard is
-provisioned from `docker/grafana/provisioning/dashboards`.
+password `admin`; Prometheus and Tempo are already provisioned as
+datasources. Local credentials live in `.env`; `.env.example` is the
+versioned template. The dashboard is provisioned from
+`docker/grafana/provisioning/dashboards`.
+
+Traces are explored in **Grafana -> Explore -> Tempo**. To find a
+specific request, use the `traceId` printed in ECS logs or search by
+`service.name`. Logs include a per-request `requestId` and
+`traceId`/`spanId`; the W3C `traceparent` is persisted in the outbox and
+propagated through Kafka headers, so a request can be followed from Order
+to Inventory. Sampling is 100% in the workshop; Tempo uses local storage.
+Loki, ELK, Datadog and New Relic are intentionally not included.
 
 4.  Test traffic, with the services running:
 
