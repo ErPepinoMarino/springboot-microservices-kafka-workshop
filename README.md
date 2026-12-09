@@ -112,6 +112,36 @@ almacenamiento local. No se añaden Loki, ELK, Datadog ni New Relic.
     `-StockLowWatermark`, `-StockHighWatermark`, `-RestockMin` y
     `-RestockMax`.
 
+### Docker y Kubernetes
+
+```powershell
+docker build -t workshop/order-service:0.0.2 modules/order-service
+docker build -t workshop/inventory-service:0.0.2 modules/inventory-service
+docker compose up -d postgres kafka tempo
+kubectl apply -k k8s
+kubectl get pods -n workshop
+```
+
+Para acceder desde el host:
+
+```powershell
+kubectl port-forward -n workshop svc/order-service 8080:8080
+kubectl port-forward -n workshop svc/inventory-service 8081:8081
+```
+
+En esta fase las apps corren en Kubernetes y PostgreSQL, Kafka y Tempo
+siguen en Compose. Los pods los alcanzan por `host.docker.internal`; Kafka
+expone un listener específico en `29093`. El despliegue incluye namespace,
+ConfigMap, Secret, Deployments, Services, probes, requests/limits y
+`runAsNonRoot`. El escalado se prueba con:
+
+```powershell
+kubectl scale deployment/inventory-service -n workshop --replicas=3
+```
+
+Las imágenes usan el tag `0.0.2`. Al reconstruirlas, usa un tag nuevo y
+actualiza el manifiesto para forzar el rollout.
+
 ### Nota
 
 Este repositorio es un workshop de aprendizaje. El código evoluciona de forma incremental.
@@ -223,6 +253,36 @@ Loki, ELK, Datadog and New Relic are intentionally not included.
     `-DrainProbability`, `-MinQuantity`, `-MaxQuantity`,
     `-StockLowWatermark`, `-StockHighWatermark`, `-RestockMin` and
     `-RestockMax`.
+
+### Docker and Kubernetes
+
+```powershell
+docker build -t workshop/order-service:0.0.2 modules/order-service
+docker build -t workshop/inventory-service:0.0.2 modules/inventory-service
+docker compose up -d postgres kafka tempo
+kubectl apply -k k8s
+kubectl get pods -n workshop
+```
+
+To access from the host:
+
+```powershell
+kubectl port-forward -n workshop svc/order-service 8080:8080
+kubectl port-forward -n workshop svc/inventory-service 8081:8081
+```
+
+At this stage the apps run in Kubernetes while PostgreSQL, Kafka and Tempo
+remain in Compose. Pods reach them through `host.docker.internal`; Kafka
+exposes a dedicated listener on `29093`. The deployment includes a
+namespace, ConfigMap, Secret, Deployments, Services, probes,
+requests/limits and `runAsNonRoot`. Consumer scaling is tested with:
+
+```powershell
+kubectl scale deployment/inventory-service -n workshop --replicas=3
+```
+
+Images use the `0.0.2` tag. Rebuild with a new tag and update the manifest
+to force a rollout.
 
 ### Note
 
