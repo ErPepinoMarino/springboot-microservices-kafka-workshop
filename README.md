@@ -142,6 +142,41 @@ kubectl scale deployment/inventory-service -n workshop --replicas=3
 Las imágenes usan el tag `0.0.2`. Al reconstruirlas, usa un tag nuevo y
 actualiza el manifiesto para forzar el rollout.
 
+### OpenShift
+
+Requisitos: Red Hat OpenShift Local (CRC), cuenta de Red Hat y pull secret.
+Es un entorno local de un nodo, no producción.
+
+```powershell
+crc start -p "$env:USERPROFILE\.crc\pull-secret.txt"
+crc oc-env | Invoke-Expression
+oc login -u developer -p developer https://api.crc.testing:6443
+oc new-project workshop
+```
+
+Construir las imágenes dentro de OpenShift:
+
+```powershell
+oc new-build --binary --name=order-service --strategy=docker
+oc start-build order-service --from-dir=modules/order-service --follow
+oc new-build --binary --name=inventory-service --strategy=docker
+oc start-build inventory-service --from-dir=modules/inventory-service --follow
+```
+
+Aplicar los manifiestos:
+
+```powershell
+oc apply -k openshift
+oc get pods
+oc get routes
+```
+
+Las Routes publican Order e Inventory. PostgreSQL, Kafka, Tempo, Prometheus
+y Grafana siguen en Compose. Los pods alcanzan esas dependencias por
+`192.168.1.5`; si cambia la IP del host, actualiza
+`openshift/configmap.yaml`. Es una solución de laboratorio: en producción
+se usaría DNS, Services de Kubernetes o servicios gestionados.
+
 ### Nota
 
 Este repositorio es un workshop de aprendizaje. El código evoluciona de forma incremental.
@@ -283,6 +318,41 @@ kubectl scale deployment/inventory-service -n workshop --replicas=3
 
 Images use the `0.0.2` tag. Rebuild with a new tag and update the manifest
 to force a rollout.
+
+### OpenShift
+
+Requirements: Red Hat OpenShift Local (CRC), a Red Hat account and a pull
+secret. It is a single-node local environment, not production.
+
+```powershell
+crc start -p "$env:USERPROFILE\.crc\pull-secret.txt"
+crc oc-env | Invoke-Expression
+oc login -u developer -p developer https://api.crc.testing:6443
+oc new-project workshop
+```
+
+Build the images inside OpenShift:
+
+```powershell
+oc new-build --binary --name=order-service --strategy=docker
+oc start-build order-service --from-dir=modules/order-service --follow
+oc new-build --binary --name=inventory-service --strategy=docker
+oc start-build inventory-service --from-dir=modules/inventory-service --follow
+```
+
+Apply the manifests:
+
+```powershell
+oc apply -k openshift
+oc get pods
+oc get routes
+```
+
+Routes expose Order and Inventory. PostgreSQL, Kafka, Tempo, Prometheus and
+Grafana remain in Compose. Pods reach those dependencies through
+`192.168.1.5`; if the host IP changes, update `openshift/configmap.yaml`.
+This is a local lab setup: production would use DNS, Kubernetes Services or
+managed services.
 
 ### Note
 
