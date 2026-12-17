@@ -9,8 +9,8 @@ $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
 Set-Location $repo
 
-$orderPort = 18080
-$inventoryPort = 18081
+$orderPort = 8080
+$inventoryPort = 8081
 $orderUrl = "http://localhost:$orderPort"
 $inventoryUrl = "http://localhost:$inventoryPort"
 $productId = "DEMO-SKU"
