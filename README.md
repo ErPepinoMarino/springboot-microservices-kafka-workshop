@@ -177,6 +177,36 @@ y Grafana siguen en Compose. Los pods alcanzan esas dependencias por
 `openshift/configmap.yaml`. Es una solución de laboratorio: en producción
 se usaría DNS, Services de Kubernetes o servicios gestionados.
 
+### CI/CD y demo final
+
+GitHub Actions ejecuta los tests de ambos servicios, construye las imágenes
+y las publica en GHCR al hacer push a `master`.
+
+La demo final usa Docker + Kubernetes. Antes de ejecutarla, para CRC y activa
+Kubernetes en Docker Desktop:
+
+```powershell
+crc stop
+```
+
+Después:
+
+```powershell
+.\scripts\demo.ps1
+```
+
+El script arranca Compose, construye las imágenes, aplica `k8s/`, espera los
+rollouts y ejecuta un pedido mostrando sus hitos. Opciones:
+
+```powershell
+.\scripts\demo.ps1 -Cancel
+.\scripts\demo.ps1 -Traffic -TrafficIterations 20
+```
+
+`-Traffic` lanza el generador de tráfico irregular. Para observar métricas,
+logs y trazas: Grafana en `http://localhost:3000` y Prometheus en
+`http://localhost:9090`.
+
 ### Nota
 
 Este repositorio es un workshop de aprendizaje. El código evoluciona de forma incremental.
@@ -353,6 +383,36 @@ Grafana remain in Compose. Pods reach those dependencies through
 `192.168.1.5`; if the host IP changes, update `openshift/configmap.yaml`.
 This is a local lab setup: production would use DNS, Kubernetes Services or
 managed services.
+
+### CI/CD and final demo
+
+GitHub Actions runs both service test suites, builds the images and publishes
+them to GHCR on pushes to `master`.
+
+The final demo uses Docker + Kubernetes. Stop CRC first and enable Kubernetes
+in Docker Desktop:
+
+```powershell
+crc stop
+```
+
+Then:
+
+```powershell
+.\scripts\demo.ps1
+```
+
+The script starts Compose, builds the images, applies `k8s/`, waits for
+rollouts and runs an order while printing its milestones. Options:
+
+```powershell
+.\scripts\demo.ps1 -Cancel
+.\scripts\demo.ps1 -Traffic -TrafficIterations 20
+```
+
+`-Traffic` runs the irregular traffic generator. Metrics, logs and traces are
+available in Grafana at `http://localhost:3000` and Prometheus at
+`http://localhost:9090`.
 
 ### Note
 
