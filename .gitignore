@@ -26,6 +26,9 @@ build/
 # Archivos generados por Docker
 *.log
 
+# Informe didáctico de trazas
+trace.html
+
 # Sistema operativo
 .DS_Store
 Thumbs.db

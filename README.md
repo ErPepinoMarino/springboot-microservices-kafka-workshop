@@ -213,6 +213,18 @@ Para visualizar una traza como árbol:
 .\scripts\trace.ps1 -OrderId 589
 ```
 
+Para generar un HTML visual con el viaje Order → Kafka → Inventory → Order:
+
+```powershell
+.\scripts\trace-html.ps1 -OrderId 589 -Open
+```
+
+Para seguimiento en bucle de la última orden:
+
+```powershell
+.\scripts\trace-html.ps1 -Latest -Watch -Open
+```
+
 Para ejecutar las fases de tráfico en bucle hasta `Ctrl+C`:
 
 ```powershell
@@ -433,6 +445,18 @@ To render a trace as a tree:
 
 ```powershell
 .\scripts\trace.ps1 -OrderId 589
+```
+
+To generate a visual HTML journey Order → Kafka → Inventory → Order:
+
+```powershell
+.\scripts\trace-html.ps1 -OrderId 589 -Open
+```
+
+To follow the latest order in a loop:
+
+```powershell
+.\scripts\trace-html.ps1 -Latest -Watch -Open
 ```
 
 To run the traffic phases in a loop until `Ctrl+C`:
