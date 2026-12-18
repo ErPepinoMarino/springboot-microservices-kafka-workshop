@@ -207,6 +207,21 @@ rollouts y ejecuta un pedido mostrando sus hitos. Opciones:
 logs y trazas: Grafana en `http://localhost:3000` y Prometheus en
 `http://localhost:9090`.
 
+Para visualizar una traza como árbol:
+
+```powershell
+.\scripts\trace.ps1 -OrderId 589
+```
+
+Para ejecutar las fases de tráfico en bucle hasta `Ctrl+C`:
+
+```powershell
+.\scripts\traffic-demo.ps1
+```
+
+El visor consulta Tempo y muestra el paso por Order, Kafka e Inventory con
+servicio, operación y duración de cada span.
+
 ### Nota
 
 Este repositorio es un workshop de aprendizaje. El código evoluciona de forma incremental.
@@ -413,6 +428,21 @@ rollouts and runs an order while printing its milestones. Options:
 `-Traffic` runs the irregular traffic generator. Metrics, logs and traces are
 available in Grafana at `http://localhost:3000` and Prometheus at
 `http://localhost:9090`.
+
+To render a trace as a tree:
+
+```powershell
+.\scripts\trace.ps1 -OrderId 589
+```
+
+To run the traffic phases in a loop until `Ctrl+C`:
+
+```powershell
+.\scripts\traffic-demo.ps1
+```
+
+The trace viewer reads Tempo and shows the Order, Kafka and Inventory spans
+with service, operation and duration.
 
 ### Note
 
