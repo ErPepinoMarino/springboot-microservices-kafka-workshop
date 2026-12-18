@@ -29,6 +29,10 @@ build/
 # Informe didáctico de trazas
 trace.html
 
+# Herramienta observatory
+**/node_modules/
+tools/observatory/web/dist/
+
 # Sistema operativo
 .DS_Store
 Thumbs.db

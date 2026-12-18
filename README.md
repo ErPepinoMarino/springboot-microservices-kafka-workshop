@@ -4,6 +4,8 @@
 
 [Ver en español](#español) | [View in English](#english)
 
+![Pedagogic vision tool](docs/screenshots/pedagogic-vision-tool.jpg)
+
 ---
 
 ## <a name="español"></a>Español
@@ -118,6 +120,11 @@ almacenamiento local. No se añaden Loki, ELK, Datadog ni New Relic.
 docker build -t workshop/order-service:0.0.2 modules/order-service
 docker build -t workshop/inventory-service:0.0.2 modules/inventory-service
 docker compose up -d postgres kafka tempo
+kubectl apply -f k8s/namespace.yaml
+kubectl create secret generic workshop-db -n workshop `
+  --from-literal=SPRING_DATASOURCE_USERNAME=workshop `
+  --from-literal=SPRING_DATASOURCE_PASSWORD=workshop `
+  --dry-run=client -o yaml | kubectl apply -f -
 kubectl apply -k k8s
 kubectl get pods -n workshop
 ```
@@ -161,11 +168,17 @@ oc new-build --binary --name=order-service --strategy=docker
 oc start-build order-service --from-dir=modules/order-service --follow
 oc new-build --binary --name=inventory-service --strategy=docker
 oc start-build inventory-service --from-dir=modules/inventory-service --follow
+oc tag order-service:latest order-service:0.0.2
+oc tag inventory-service:latest inventory-service:0.0.2
 ```
 
 Aplicar los manifiestos:
 
 ```powershell
+oc create secret generic workshop-db `
+  --from-literal=SPRING_DATASOURCE_USERNAME=workshop `
+  --from-literal=SPRING_DATASOURCE_PASSWORD=workshop `
+  --dry-run=client -o yaml | oc apply -f -
 oc apply -k openshift
 oc get pods
 oc get routes
@@ -200,39 +213,42 @@ rollouts y ejecuta un pedido mostrando sus hitos. Opciones:
 
 ```powershell
 .\scripts\demo.ps1 -Cancel
-.\scripts\demo.ps1 -Traffic -TrafficIterations 20
+.\scripts\demo.ps1 -Traffic
 ```
 
-`-Traffic` lanza el generador de tráfico irregular. Para observar métricas,
-logs y trazas: Grafana en `http://localhost:3000` y Prometheus en
-`http://localhost:9090`.
+`-Traffic` arranca el bucle de fases de tráfico hasta `Ctrl+C`. Para
+observar métricas, logs y trazas: Grafana en `http://localhost:3000` y
+Prometheus en `http://localhost:9090`.
 
-Para visualizar una traza como árbol:
+El visor visual está en `tools/observatory` y muestra el paso por Order,
+Kafka e Inventory con la traza completa.
+
+### Pedagogic vision tool
+
+`tools/observatory` es una herramienta separada y de solo lectura: React +
+Tailwind para la interfaz y Node/Express para consultar PostgreSQL y Tempo.
+No forma parte de los microservicios.
+
+> Es una herramienta didáctica añadida al final como curiosidad vibecodeada.
+> No tiene tests automatizados por diseño; no es una funcionalidad del producto.
 
 ```powershell
-.\scripts\trace.ps1 -OrderId 589
+cd tools/observatory/server
+npm install
+npm start
 ```
-
-Para generar un HTML visual con el viaje Order → Kafka → Inventory → Order:
 
 ```powershell
-.\scripts\trace-html.ps1 -OrderId 589 -Open
+cd tools/observatory/web
+npm install
+npm run dev
 ```
 
-Para seguimiento en bucle de la última orden:
+Abre `http://localhost:5173`. Muestra los pedidos en las fases Order →
+Kafka → Inventory, el estado de los últimos pedidos y la traza completa al
+seleccionar uno.
 
-```powershell
-.\scripts\trace-html.ps1 -Latest -Watch -Open
-```
 
-Para ejecutar las fases de tráfico en bucle hasta `Ctrl+C`:
-
-```powershell
-.\scripts\traffic-demo.ps1
-```
-
-El visor consulta Tempo y muestra el paso por Order, Kafka e Inventory con
-servicio, operación y duración de cada span.
 
 ### Nota
 
@@ -352,6 +368,11 @@ Loki, ELK, Datadog and New Relic are intentionally not included.
 docker build -t workshop/order-service:0.0.2 modules/order-service
 docker build -t workshop/inventory-service:0.0.2 modules/inventory-service
 docker compose up -d postgres kafka tempo
+kubectl apply -f k8s/namespace.yaml
+kubectl create secret generic workshop-db -n workshop `
+  --from-literal=SPRING_DATASOURCE_USERNAME=workshop `
+  --from-literal=SPRING_DATASOURCE_PASSWORD=workshop `
+  --dry-run=client -o yaml | kubectl apply -f -
 kubectl apply -k k8s
 kubectl get pods -n workshop
 ```
@@ -395,11 +416,17 @@ oc new-build --binary --name=order-service --strategy=docker
 oc start-build order-service --from-dir=modules/order-service --follow
 oc new-build --binary --name=inventory-service --strategy=docker
 oc start-build inventory-service --from-dir=modules/inventory-service --follow
+oc tag order-service:latest order-service:0.0.2
+oc tag inventory-service:latest inventory-service:0.0.2
 ```
 
 Apply the manifests:
 
 ```powershell
+oc create secret generic workshop-db `
+  --from-literal=SPRING_DATASOURCE_USERNAME=workshop `
+  --from-literal=SPRING_DATASOURCE_PASSWORD=workshop `
+  --dry-run=client -o yaml | oc apply -f -
 oc apply -k openshift
 oc get pods
 oc get routes
@@ -434,39 +461,42 @@ rollouts and runs an order while printing its milestones. Options:
 
 ```powershell
 .\scripts\demo.ps1 -Cancel
-.\scripts\demo.ps1 -Traffic -TrafficIterations 20
+.\scripts\demo.ps1 -Traffic
 ```
 
-`-Traffic` runs the irregular traffic generator. Metrics, logs and traces are
-available in Grafana at `http://localhost:3000` and Prometheus at
-`http://localhost:9090`.
+`-Traffic` starts the looping traffic phases until `Ctrl+C`. Metrics, logs
+and traces are available in Grafana at `http://localhost:3000` and
+Prometheus at `http://localhost:9090`.
 
-To render a trace as a tree:
+The visual tool in `tools/observatory` shows the Order, Kafka and Inventory
+journey with the full trace.
+
+### Pedagogic vision tool
+
+`tools/observatory` is a separate, read-only tool: React + Tailwind for the
+UI and Node/Express to query PostgreSQL and Tempo. It is not part of the
+microservices.
+
+> This is a didactic tool added at the end as a vibecoded curiosity. It has
+> no automated tests by design; it is not a product feature.
 
 ```powershell
-.\scripts\trace.ps1 -OrderId 589
+cd tools/observatory/server
+npm install
+npm start
 ```
-
-To generate a visual HTML journey Order → Kafka → Inventory → Order:
 
 ```powershell
-.\scripts\trace-html.ps1 -OrderId 589 -Open
+cd tools/observatory/web
+npm install
+npm run dev
 ```
 
-To follow the latest order in a loop:
+Open `http://localhost:5173`. It shows orders across the Order → Kafka →
+Inventory phases, the latest order states and the full trace when an order is
+selected.
 
-```powershell
-.\scripts\trace-html.ps1 -Latest -Watch -Open
-```
 
-To run the traffic phases in a loop until `Ctrl+C`:
-
-```powershell
-.\scripts\traffic-demo.ps1
-```
-
-The trace viewer reads Tempo and shows the Order, Kafka and Inventory spans
-with service, operation and duration.
 
 ### Note
 

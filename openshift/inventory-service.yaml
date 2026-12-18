@@ -15,8 +15,8 @@ spec:
     spec:
       containers:
         - name: inventory-service
-          image: image-registry.openshift-image-registry.svc:5000/workshop/inventory-service:latest
-          imagePullPolicy: Always
+          image: image-registry.openshift-image-registry.svc:5000/workshop/inventory-service:0.0.2
+          imagePullPolicy: IfNotPresent
           ports:
             - name: http
               containerPort: 8081

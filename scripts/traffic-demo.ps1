@@ -10,29 +10,29 @@ $traffic = Join-Path $PSScriptRoot "traffic.ps1"
 
 $phases = @(
     @{
-        Name = "Calma"
+        Name = "Calm"
         Args = @{
-            Iterations = 20; MinDelayMs = 700; MaxDelayMs = 1500
-            BurstProbability = 0.02; CancelProbability = 0.05
+            Iterations = 40; MinDelayMs = 250; MaxDelayMs = 800
+            BurstProbability = 0.08; CancelProbability = 0.05
             RejectProbability = 0.0; DrainProbability = 0.0
             StockLowWatermark = 20; StockHighWatermark = 100
             RestockMin = 20; RestockMax = 40
         }
     },
     @{
-        Name = "Pico de tráfico"
+        Name = "Traffic peak"
         Args = @{
-            Iterations = 30; MinDelayMs = 50; MaxDelayMs = 250
-            BurstProbability = 0.50; CancelProbability = 0.15
+            Iterations = 60; MinDelayMs = 20; MaxDelayMs = 100
+            BurstProbability = 0.75; CancelProbability = 0.15
             RejectProbability = 0.05; DrainProbability = 0.05
             StockLowWatermark = 20; StockHighWatermark = 100
             RestockMin = 20; RestockMax = 40
         }
     },
     @{
-        Name = "Sin stock"
+        Name = "Out of stock"
         Args = @{
-            Iterations = 20; MinDelayMs = 100; MaxDelayMs = 300
+            Iterations = 30; MinDelayMs = 50; MaxDelayMs = 200
             BurstProbability = 0.10; CancelProbability = 0.05
             RejectProbability = 0.0; DrainProbability = 0.90
             StockLowWatermark = 0; StockHighWatermark = 100
@@ -40,9 +40,9 @@ $phases = @(
         }
     },
     @{
-        Name = "Recuperación de stock"
+        Name = "Stock recovery"
         Args = @{
-            Iterations = 20; MinDelayMs = 400; MaxDelayMs = 900
+            Iterations = 30; MinDelayMs = 200; MaxDelayMs = 500
             BurstProbability = 0.05; CancelProbability = 0.05
             RejectProbability = 0.0; DrainProbability = 0.0
             StockLowWatermark = 20; StockHighWatermark = 100
@@ -50,9 +50,9 @@ $phases = @(
         }
     },
     @{
-        Name = "Errores de negocio"
+        Name = "Business errors"
         Args = @{
-            Iterations = 20; MinDelayMs = 200; MaxDelayMs = 500
+            Iterations = 30; MinDelayMs = 100; MaxDelayMs = 300
             BurstProbability = 0.10; CancelProbability = 0.10
             RejectProbability = 0.40; DrainProbability = 0.10
             StockLowWatermark = 20; StockHighWatermark = 100
@@ -66,7 +66,7 @@ try {
         foreach ($phase in $phases) {
             Write-Host ""
             Write-Host "========================================" -ForegroundColor Cyan
-            Write-Host " FASE: $($phase.Name)" -ForegroundColor Cyan
+            Write-Host " PHASE: $($phase.Name)" -ForegroundColor Cyan
             Write-Host "========================================" -ForegroundColor Cyan
             Write-Host ""
 
@@ -85,5 +85,5 @@ try {
     }
 } finally {
     Write-Host ""
-    Write-Host "Generador de tráfico detenido." -ForegroundColor Yellow
+    Write-Host "Traffic generator stopped." -ForegroundColor Yellow
 }

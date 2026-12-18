@@ -21,14 +21,14 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-if ($MaxDelayMs -lt $MinDelayMs) { throw "MaxDelayMs no puede ser menor que MinDelayMs." }
-if ($MaxQuantity -lt $MinQuantity) { throw "MaxQuantity no puede ser menor que MinQuantity." }
-if ($StockHighWatermark -le $StockLowWatermark) { throw "StockHighWatermark debe ser mayor que StockLowWatermark." }
-if ($RestockMax -lt $RestockMin) { throw "RestockMax no puede ser menor que RestockMin." }
-if ($CancelProbability -lt 0 -or $CancelProbability -gt 1) { throw "CancelProbability debe estar entre 0 y 1." }
-if ($RejectProbability -lt 0 -or $RejectProbability -gt 1) { throw "RejectProbability debe estar entre 0 y 1." }
-if ($DrainProbability -lt 0 -or $DrainProbability -gt 1) { throw "DrainProbability debe estar entre 0 y 1." }
-if ($BurstProbability -lt 0 -or $BurstProbability -gt 1) { throw "BurstProbability debe estar entre 0 y 1." }
+if ($MaxDelayMs -lt $MinDelayMs) { throw "MaxDelayMs cannot be lower than MinDelayMs." }
+if ($MaxQuantity -lt $MinQuantity) { throw "MaxQuantity cannot be lower than MinQuantity." }
+if ($StockHighWatermark -le $StockLowWatermark) { throw "StockHighWatermark must be greater than StockLowWatermark." }
+if ($RestockMax -lt $RestockMin) { throw "RestockMax cannot be lower than RestockMin." }
+if ($CancelProbability -lt 0 -or $CancelProbability -gt 1) { throw "CancelProbability must be between 0 and 1." }
+if ($RejectProbability -lt 0 -or $RejectProbability -gt 1) { throw "RejectProbability must be between 0 and 1." }
+if ($DrainProbability -lt 0 -or $DrainProbability -gt 1) { throw "DrainProbability must be between 0 and 1." }
+if ($BurstProbability -lt 0 -or $BurstProbability -gt 1) { throw "BurstProbability must be between 0 and 1." }
 
 $pair = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("${Username}:${Password}"))
 $headers = @{ Authorization = "Basic $pair" }
@@ -58,7 +58,7 @@ function Wait-Service {
     try {
         Invoke-Api -Method Get -Uri "$Uri/actuator/health" | Out-Null
     } catch {
-        throw "$Name no responde en $Uri. Arranca los servicios antes de ejecutar el script."
+        throw "$Name does not respond at $Uri. Start the services before running the script."
     }
 }
 
@@ -98,7 +98,7 @@ if ($null -eq $stock) {
         productId       = $ProductId
         initialQuantity = $StockHighWatermark
     } | Out-Null
-    Write-Host "Stock inicial creado para $ProductId con $StockHighWatermark unidades"
+    Write-Host "Initial stock created for $ProductId con $StockHighWatermark units"
 }
 
 $submitted = 0
@@ -110,9 +110,9 @@ $failed = 0
 $i = 0
 
 if ($Iterations -eq 0) {
-    Write-Host "Tráfico infinito hasta Ctrl+C. Pedidos: $ProductId."
+    Write-Host "Infinite traffic until Ctrl+C. Orders: $ProductId."
 } else {
-    Write-Host "Ejecutando $Iterations iteraciones. Pedidos: $ProductId."
+    Write-Host "Running $Iterations iterations. Orders: $ProductId."
 }
 
 while ($Iterations -eq 0 -or $i -lt $Iterations) {
@@ -182,5 +182,5 @@ while ($Iterations -eq 0 -or $i -lt $Iterations) {
 }
 
 Write-Host ""
-Write-Host ("Resumen: enviados={0} cancelaciones={1} rechazos={2} reposiciones={3} salidas_stock={4} fallos={5}" -f `
+Write-Host ("Summary: submitted={0} cancellations={1} rejections={2} restocks={3} stock_drains={4} failures={5}" -f `
     $submitted, $cancelled, $rejected, $restocked, $drained, $failed)

@@ -11,7 +11,7 @@ permissions:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_OWNER: erpepinomarino
+  IMAGE_OWNER: ${{ vars.GHCR_OWNER || 'erpepinomarino' }}
 
 jobs:
   test:
@@ -30,6 +30,26 @@ jobs:
       - name: Run tests
         working-directory: modules/${{ matrix.service }}
         run: mvn -B test
+
+  observatory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: tools/observatory/web/package-lock.json
+      - name: Build observatory UI
+        working-directory: tools/observatory/web
+        run: |
+          npm ci
+          npm run build
+      - name: Check observatory API
+        working-directory: tools/observatory/server
+        run: |
+          npm ci
+          node --check index.js
 
   image:
     needs: test

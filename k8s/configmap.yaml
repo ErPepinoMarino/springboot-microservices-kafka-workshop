@@ -4,5 +4,6 @@ metadata:
   name: workshop-config
   namespace: workshop
 data:
+  # Local Docker Desktop only: replace with DNS in a real cluster.
   SPRING_KAFKA_BOOTSTRAP_SERVERS: host.docker.internal:29093
   MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT: http://host.docker.internal:4318/v1/traces

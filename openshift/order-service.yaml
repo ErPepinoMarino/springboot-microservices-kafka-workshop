@@ -15,8 +15,8 @@ spec:
     spec:
       containers:
         - name: order-service
-          image: image-registry.openshift-image-registry.svc:5000/workshop/order-service:latest
-          imagePullPolicy: Always
+          image: image-registry.openshift-image-registry.svc:5000/workshop/order-service:0.0.2
+          imagePullPolicy: IfNotPresent
           ports:
             - name: http
               containerPort: 8080

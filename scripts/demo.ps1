@@ -1,13 +1,20 @@
 param(
     [switch]$Traffic,
-    [int]$TrafficIterations = 10,
     [switch]$Cancel,
+    [string]$KubeContext = "docker-desktop",
     [int]$TimeoutSeconds = 30
 )
 
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
 Set-Location $repo
+
+function Assert-Native {
+    param([string]$Step)
+    if ($LASTEXITCODE -ne 0) {
+        throw "$Step failed with exit code $LASTEXITCODE"
+    }
+}
 
 $orderPort = 8080
 $inventoryPort = 8081
@@ -27,7 +34,7 @@ function Wait-Url {
             Start-Sleep -Seconds 1
         }
     }
-    throw "$Name no responde en $Url"
+    throw "$Name does not respond at $Url"
 }
 
 function Get-OrderStatus {
@@ -39,19 +46,41 @@ $orderForward = $null
 $inventoryForward = $null
 try {
     Write-Host "== Kubernetes ==" -ForegroundColor Cyan
-    kubectl config use-context docker-desktop | Out-Null
+    kubectl config use-context $KubeContext | Out-Null
+    Assert-Native "kubectl config use-context"
 
-    Write-Host "== Infraestructura ==" -ForegroundColor Cyan
+    foreach ($port in @($orderPort, $inventoryPort)) {
+        if (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) {
+            throw "Port $port is busy. Stop local services before running the demo."
+        }
+    }
+
+    Write-Host "== Infrastructure ==" -ForegroundColor Cyan
     docker compose up -d postgres kafka tempo prometheus grafana
+    Assert-Native "docker compose up"
 
-    Write-Host "== Imágenes ==" -ForegroundColor Cyan
+    Write-Host "== Images ==" -ForegroundColor Cyan
     docker build -t workshop/order-service:0.0.2 modules/order-service
+    Assert-Native "docker build order-service"
     docker build -t workshop/inventory-service:0.0.2 modules/inventory-service
+    Assert-Native "docker build inventory-service"
 
-    Write-Host "== Despliegue ==" -ForegroundColor Cyan
+    Write-Host "== Deployment ==" -ForegroundColor Cyan
+    kubectl apply -f k8s/namespace.yaml
+    Assert-Native "kubectl apply namespace"
+    $dbUser = if ($env:WORKSHOP_DB_USER) { $env:WORKSHOP_DB_USER } else { "workshop" }
+    $dbPassword = if ($env:WORKSHOP_DB_PASSWORD) { $env:WORKSHOP_DB_PASSWORD } else { "workshop" }
+    kubectl create secret generic workshop-db -n workshop `
+        --from-literal=SPRING_DATASOURCE_USERNAME=$dbUser `
+        --from-literal=SPRING_DATASOURCE_PASSWORD=$dbPassword `
+        --dry-run=client -o yaml | kubectl apply -f -
+    Assert-Native "kubectl apply secret"
     kubectl apply -k k8s
+    Assert-Native "kubectl apply k8s"
     kubectl rollout status deployment/order-service -n workshop --timeout=120s
+    Assert-Native "order-service rollout"
     kubectl rollout status deployment/inventory-service -n workshop --timeout=120s
+    Assert-Native "inventory-service rollout"
 
     $orderForward = Start-Process kubectl `
         -ArgumentList "port-forward", "-n", "workshop", "svc/order-service", "${orderPort}:8080" `
@@ -68,20 +97,20 @@ try {
         Invoke-RestMethod -Uri "$inventoryUrl/inventory/stocks" -Method Post -Headers $headers `
             -ContentType "application/json" `
             -Body (@{ productId = $productId; initialQuantity = 100 } | ConvertTo-Json) | Out-Null
-        Write-Host "Stock inicial creado para $productId" -ForegroundColor DarkGray
+        Write-Host "Initial stock created for $productId" -ForegroundColor DarkGray
     }
 
-    Write-Host "== Ciclo del pedido ==" -ForegroundColor Cyan
+    Write-Host "== Order lifecycle ==" -ForegroundColor Cyan
     $draft = Invoke-RestMethod -Uri "$orderUrl/orders/drafts" -Method Post -Headers $headers `
         -ContentType "application/json" `
         -Body (@{ customerEmail = "demo@example.com" } | ConvertTo-Json)
     $orderId = $draft.id
-    Write-Host "1. Draft creado: order=$orderId status=$($draft.status)" -ForegroundColor Green
+    Write-Host "1. Draft created: order=$orderId status=$($draft.status)" -ForegroundColor Green
 
     Invoke-RestMethod -Uri "$orderUrl/orders/$orderId" -Method Put -Headers $headers `
         -ContentType "application/json" `
         -Body (@{ lines = @(@{ productId = $productId; quantity = 1 }) } | ConvertTo-Json -Depth 6) | Out-Null
-    Write-Host "2. Línea añadida: $productId x1" -ForegroundColor Green
+    Write-Host "2. Line added: $productId x1" -ForegroundColor Green
 
     $submitted = Invoke-RestMethod -Uri "$orderUrl/orders/$orderId/submit" -Method Post -Headers $headers
     Write-Host "3. Submit: status=$($submitted.status)" -ForegroundColor Green
@@ -89,7 +118,7 @@ try {
     if ($Cancel) {
         Start-Sleep -Seconds 1
         $cancelled = Invoke-RestMethod -Uri "$orderUrl/orders/$orderId/cancel" -Method Post -Headers $headers
-        Write-Host "4. Cancelación solicitada: status=$($cancelled.status)" -ForegroundColor Yellow
+        Write-Host "4. Cancellation requested: status=$($cancelled.status)" -ForegroundColor Yellow
     }
 
     $lastStatus = $null
@@ -97,7 +126,7 @@ try {
     while ((Get-Date) -lt $deadline) {
         $order = Get-OrderStatus -OrderId $orderId
         if ($order.status -ne $lastStatus) {
-            Write-Host "   hito: $($order.status)" -ForegroundColor Magenta
+            Write-Host "   milestone: $($order.status)" -ForegroundColor Magenta
             $lastStatus = $order.status
         }
         if ($order.status -in @("CONFIRMED", "CANCELLED", "REJECTED")) {
@@ -107,19 +136,14 @@ try {
     }
 
     if ($Traffic) {
-        Write-Host "== Tráfico simulado ==" -ForegroundColor Cyan
-        & "$PSScriptRoot\traffic.ps1" `
-            -Iterations $TrafficIterations `
+        Write-Host "== Simulated traffic ==" -ForegroundColor Cyan
+        & "$PSScriptRoot\traffic-demo.ps1" `
             -OrderBaseUrl $orderUrl `
             -InventoryBaseUrl $inventoryUrl `
-            -ProductId $productId `
-            -StockLowWatermark 20 `
-            -StockHighWatermark 100 `
-            -RestockMin 20 `
-            -RestockMax 50
+            -ProductId $productId
     }
 
-    Write-Host "== Fin ==" -ForegroundColor Cyan
+    Write-Host "== Done ==" -ForegroundColor Cyan
     Write-Host "Grafana: http://localhost:3000  |  Prometheus: http://localhost:9090"
 } finally {
     if ($orderForward) { Stop-Process -Id $orderForward.Id -Force -ErrorAction SilentlyContinue }

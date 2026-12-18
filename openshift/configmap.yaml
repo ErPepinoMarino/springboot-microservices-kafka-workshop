@@ -4,5 +4,6 @@ metadata:
   name: workshop-config
   namespace: workshop
 data:
+  # Local lab only: replace with DNS or managed endpoints in a real cluster.
   SPRING_KAFKA_BOOTSTRAP_SERVERS: 192.168.1.5:29094
   MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT: http://192.168.1.5:4318/v1/traces
