@@ -21,30 +21,19 @@ Workshop práctico de aprendizaje guiado para desarrollar backend empresarial co
 | Order Service | Creación y ciclo de vida de pedidos |
 | Inventory Service | Disponibilidad y reservas de stock |
 
-### Fases del workshop
+### Qué demuestra
 
-1. Entorno y preparación
-2. Fundamentos de Spring Boot
-3. Arquitectura de microservicios
-4. Apache Kafka y mensajería basada en eventos
-5. Consistencia distribuida: Outbox y Saga
-6. Resiliencia y tolerancia a fallos
-7. Observabilidad
-8. Docker y Kubernetes
-9. OpenShift
-10. CI/CD e integración final
+- **71 tests** entre unitarios, integración con Testcontainers y flujos end-to-end de Kafka.
+- **Outbox + saga con compensación:** consistencia entre base de datos y Kafka sin eventos huérfanos, incluso si el broker cae a mitad del envío.
+- **Resiliencia:** consumidores idempotentes, reintentos con backoff y `<topic>.DLT` cuando el procesamiento falla.
+- **Observabilidad real:** métricas Micrometer/Actuator en un dashboard de **14 paneles**, y trazas OpenTelemetry con `traceparent` W3C persistido en el outbox y propagado por cabeceras de Kafka.
+- **Despliegue operativo:** Kubernetes con probes, requests/limits y `runAsNonRoot`; escalado de consumidores con rebalanceo automático por consumer group.
 
 ### Decisiones de diseño
 
 - **Outbox + Saga:** evitan eventos huérfanos entre la base de datos y Kafka. La publicación es at-least-once y los consumidores son idempotentes; si el relay agota reintentos, deja una fila `FAILED` para revisión.
 - **Reintentos y timeouts:** los consumidores reintentan 3 veces con backoff 1s/2s/4s y van a `<topic>.DLT` si no pueden procesar. Los timeouts de Hikari y Kafka están alineados para no declarar un fallo antes de agotar el presupuesto real.
-- **Sin circuit breaker:** no hay llamadas HTTP entre los servicios; ambos hablan por Kafka. Añadirlo ahora sería complejidad sin caso de uso.
-- **Sin bulkhead:** no existe un pool compartido entre dependencias que justifique aislarlo.
-- **Sin rate limiting:** no hay evidencia de saturación ni un límite de negocio definido. Se añadiría solo con un escenario concreto.
-- **Sin fallback adicional:** el flujo asíncrono ya degrada mediante estados (`PENDING`, `CANCELLING`, `CANCELLED_UNNOTIFIED`).
-- **Sin herramientas de observabilidad de más:** no incluimos Loki, ELK, Datadog ni New Relic mientras no exista una necesidad concreta. El plan no las exige y añadirlas sin un caso de uso sería la misma complejidad innecesaria que añadir Resilience4j sin una llamada HTTP.
-
-La prioridad es no introducir mecanismos “por moda”: cada uno debe resolver un problema real del flujo.
+- **Fuera de alcance, a propósito:** circuit breaker, bulkhead, rate limiting y stacks de logs adicionales (Loki, ELK, Datadog, New Relic). No hay llamadas HTTP entre servicios ni evidencia de saturación que los justifiquen, y el flujo asíncrono ya degrada mediante estados (`PENDING`, `CANCELLING`, `CANCELLED_UNNOTIFIED`).
 
 ### Tecnologías
 
@@ -58,6 +47,26 @@ La prioridad es no introducir mecanismos “por moda”: cada uno debe resolver 
 ![Apache Kafka](https://img.shields.io/badge/Apache%20Kafka-Events-black?style=for-the-badge&logo=apache-kafka)
 ![Testcontainers](https://img.shields.io/badge/Testcontainers-Testing-lightblue?style=for-the-badge)
 ![OpenAPI / Swagger](https://img.shields.io/badge/OpenAPI-Swagger-85EA2D?style=for-the-badge&logo=swagger)
+![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-Tracing-f5a800?style=for-the-badge&logo=opentelemetry)
+![Prometheus](https://img.shields.io/badge/Prometheus-Metrics-e6522c?style=for-the-badge&logo=prometheus)
+![Grafana](https://img.shields.io/badge/Grafana-Dashboards-f46800?style=for-the-badge&logo=grafana)
+![Grafana Tempo](https://img.shields.io/badge/Grafana%20Tempo-Traces-f46800?style=for-the-badge)
+
+### Tests
+
+```powershell
+cd modules\order-service
+.\mvnw.cmd test
+```
+
+```powershell
+cd modules\inventory-service
+.\mvnw.cmd test
+```
+
+Los tests de integración levantan PostgreSQL y Kafka con Testcontainers, así que
+necesitan Docker en marcha. Cubren controladores, consumidores, el relay del
+outbox y el flujo completo de pedido a inventario.
 
 ### Ejecución local
 
@@ -97,7 +106,7 @@ busca por `service.name`. Los logs incluyen `requestId` por petición y
 `traceId`/`spanId`; el `traceparent` W3C se conserva en el outbox y viaja
 por las cabeceras de Kafka, por lo que una petición puede seguirse de
 Order a Inventory. En el workshop el muestreo es del 100%; Tempo usa
-almacenamiento local. No se añaden Loki, ELK, Datadog ni New Relic.
+almacenamiento local.
 
 4.  Tráfico de prueba, con los servicios arrancados:
 
@@ -229,8 +238,8 @@ Kafka e Inventory con la traza completa.
 Tailwind para la interfaz y Node/Express para consultar PostgreSQL y Tempo.
 No forma parte de los microservicios.
 
-> Es una herramienta didáctica añadida al final como curiosidad vibecodeada.
-> No tiene tests automatizados por diseño; no es una funcionalidad del producto.
+> Herramienta pedagógica de solo lectura, fuera del alcance testeado de los
+> servicios. No forma parte del producto.
 
 ```powershell
 cd tools/observatory/server
@@ -247,8 +256,6 @@ npm run dev
 Abre `http://localhost:5173`. Muestra los pedidos en las fases Order →
 Kafka → Inventory, el estado de los últimos pedidos y la traza completa al
 seleccionar uno.
-
-
 
 ### Nota
 
@@ -269,30 +276,19 @@ Practical guided-learning workshop to develop enterprise backend with Java, Spri
 | Order Service | Order creation and lifecycle |
 | Inventory Service | Stock availability and reservations |
 
-### Workshop phases
+### What this demonstrates
 
-1. Environment and preparation
-2. Spring Boot fundamentals
-3. Microservices architecture
-4. Apache Kafka and event-based messaging
-5. Distributed consistency: Outbox and Saga
-6. Resilience and fault tolerance
-7. Observability
-8. Docker and Kubernetes
-9. OpenShift
-10. CI/CD and final integration
+- **71 tests** covering unit, Testcontainers integration and Kafka end-to-end flows.
+- **Outbox + compensating saga:** consistency between database and Kafka with no orphan events, even if the broker is down mid-publish.
+- **Resilience:** idempotent consumers, retries with backoff and `<topic>.DLT` when processing fails.
+- **Real observability:** Micrometer/Actuator metrics in a **14-panel** dashboard, plus OpenTelemetry traces with the W3C `traceparent` persisted in the outbox and propagated through Kafka headers.
+- **Operational deployment:** Kubernetes with probes, requests/limits and `runAsNonRoot`; consumer scaling with automatic consumer-group rebalancing.
 
 ### Design decisions
 
 - **Outbox + Saga:** prevent orphan events between the database and Kafka. Publishing is at-least-once and consumers are idempotent; if the relay exhausts retries, it leaves a `FAILED` row for review.
 - **Retries and timeouts:** consumers retry 3 times with 1s/2s/4s backoff and go to `<topic>.DLT` when processing fails. Hikari and Kafka timeouts are aligned so a failure is not declared before the real budget is exhausted.
-- **No circuit breaker:** there are no HTTP calls between services; both communicate through Kafka. Adding one now would be complexity without a use case.
-- **No bulkhead:** there is no shared pool across dependencies that justifies isolation.
-- **No rate limiting:** there is no evidence of saturation or a defined business limit. It would only be added with a concrete scenario.
-- **No extra fallback:** the asynchronous flow already degrades through states (`PENDING`, `CANCELLING`, `CANCELLED_UNNOTIFIED`).
-- **No unnecessary observability tooling:** we do not include Loki, ELK, Datadog or New Relic unless a concrete need appears. The plan does not require them, and adding them without a use case would be the same unnecessary complexity as adding Resilience4j without an HTTP call.
-
-The priority is not to add mechanisms “for the sake of it”: each one must solve a real problem in the flow.
+- **Deliberately out of scope:** circuit breaker, bulkhead, rate limiting and extra logging stacks (Loki, ELK, Datadog, New Relic). There are no HTTP calls between services and no evidence of saturation to justify them, and the asynchronous flow already degrades through states (`PENDING`, `CANCELLING`, `CANCELLED_UNNOTIFIED`).
 
 ### Technologies
 
@@ -306,6 +302,26 @@ The priority is not to add mechanisms “for the sake of it”: each one must so
 ![Apache Kafka](https://img.shields.io/badge/Apache%20Kafka-Events-black?style=for-the-badge&logo=apache-kafka)
 ![Testcontainers](https://img.shields.io/badge/Testcontainers-Testing-lightblue?style=for-the-badge)
 ![OpenAPI / Swagger](https://img.shields.io/badge/OpenAPI-Swagger-85EA2D?style=for-the-badge&logo=swagger)
+![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-Tracing-f5a800?style=for-the-badge&logo=opentelemetry)
+![Prometheus](https://img.shields.io/badge/Prometheus-Metrics-e6522c?style=for-the-badge&logo=prometheus)
+![Grafana](https://img.shields.io/badge/Grafana-Dashboards-f46800?style=for-the-badge&logo=grafana)
+![Grafana Tempo](https://img.shields.io/badge/Grafana%20Tempo-Traces-f46800?style=for-the-badge)
+
+### Tests
+
+```powershell
+cd modules\order-service
+.\mvnw.cmd test
+```
+
+```powershell
+cd modules\inventory-service
+.\mvnw.cmd test
+```
+
+Integration tests start PostgreSQL and Kafka with Testcontainers, so Docker must
+be running. They cover controllers, consumers, the outbox relay and the full
+order-to-inventory flow.
 
 ### Running locally
 
@@ -345,7 +361,6 @@ specific request, use the `traceId` printed in ECS logs or search by
 `traceId`/`spanId`; the W3C `traceparent` is persisted in the outbox and
 propagated through Kafka headers, so a request can be followed from Order
 to Inventory. Sampling is 100% in the workshop; Tempo uses local storage.
-Loki, ELK, Datadog and New Relic are intentionally not included.
 
 4.  Test traffic, with the services running:
 
@@ -477,8 +492,8 @@ journey with the full trace.
 UI and Node/Express to query PostgreSQL and Tempo. It is not part of the
 microservices.
 
-> This is a didactic tool added at the end as a vibecoded curiosity. It has
-> no automated tests by design; it is not a product feature.
+> This is a read-only pedagogic tool, outside the tested scope of the
+> services. It is not part of the product.
 
 ```powershell
 cd tools/observatory/server
@@ -495,8 +510,6 @@ npm run dev
 Open `http://localhost:5173`. It shows orders across the Order → Kafka →
 Inventory phases, the latest order states and the full trace when an order is
 selected.
-
-
 
 ### Note
 
